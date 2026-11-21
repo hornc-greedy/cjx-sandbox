@@ -23,6 +23,20 @@ allow_hosts = [
   display = "Anthropic Subscription"
   volume = "claude-subscription"
 
+  # A long-lived token from `claude setup-token`. The agent only holds a
+  # placeholder. The firewall adds the token on its way to the API.
+  [[agent.mode]]
+  name = "Token"
+  display = "Anthropic token (claude setup-token)"
+  volume = "claude-token"
+
+    [[agent.mode.credential]]
+    name = "claude-oauth-token"
+    env = "CLAUDE_CODE_OAUTH_TOKEN"
+    hosts = ["api.anthropic.com"]
+    header = "Authorization"
+    format = "Bearer %s"
+
 [[agent]]
 name = "pi.dev"
 display = "pi.dev"

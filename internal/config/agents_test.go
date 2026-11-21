@@ -4,6 +4,7 @@ import (
 	"errors"
 	"io/fs"
 	"os"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -514,4 +515,30 @@ name = "claude"
 	if _, err := LoadAgents(); err == nil || !strings.Contains(err.Error(), "headers") {
 		t.Errorf("a misspelled credential key was accepted: %v", err)
 	}
+}
+
+// The built-in token mode keeps the agent on a placeholder. The token itself
+// only ever reaches api.anthropic.com through the firewall.
+func TestLoadAgentsHasTheClaudeTokenMode(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	agents, err := LoadAgents()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, a := range agents {
+		for _, m := range a.Modes {
+			if a.Name == "claude" && m.Name == "Token" {
+				want := []Credential{{
+					Name: "claude-oauth-token", Env: "CLAUDE_CODE_OAUTH_TOKEN",
+					Hosts: []string{"api.anthropic.com"}, Header: "Authorization",
+					Format: "Bearer %s",
+				}}
+				if !reflect.DeepEqual(m.Credentials, want) {
+					t.Errorf("token mode credentials: %+v", m.Credentials)
+				}
+				return
+			}
+		}
+	}
+	t.Error("claude has no Token mode")
 }

@@ -6,6 +6,13 @@ home volume - every later run starts signed in.
 **Claude Code** opens Anthropic's browser OAuth by itself and walks you through
 it. `/login` inside Claude repeats it whenever you want.
 
+**Claude Code with a token** is the mode *Anthropic token (claude setup-token)*.
+It keeps the login out of the sandbox. The agent only holds a placeholder, and
+the firewall adds the token on its way to the API. Create the token once with
+`claude setup-token`, on your host or in `cjx run --shell` under the subscription
+mode. The first `cjx run` of the token mode asks for it and stores it, see
+[Add a credential](customize.md#add-a-credential).
+
 **pi.dev** signs in with `/login`, which is also where you pick the provider. Its
 browser callback cannot reach into the sandbox, so pi asks you to paste the final
 redirect URL or the authorization code back into it. The sign-in link is long and
