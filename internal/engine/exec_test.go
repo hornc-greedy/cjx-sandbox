@@ -136,6 +136,26 @@ func TestRunDetachedAttachesEveryNetwork(t *testing.T) {
 	}
 }
 
+func TestNetworkSubnets(t *testing.T) {
+	enginetest.Fake(t, "network inspect --format {{range .Subnets}}{{.Subnet}} {{end}} n=>"+
+		"10.89.0.0/24 fd00::/64 ")
+	got, err := podmanEngine(t).NetworkSubnets(t.Context(), "n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 2 || got[0] != "10.89.0.0/24" || got[1] != "fd00::/64" {
+		t.Errorf("NetworkSubnets = %v", got)
+	}
+}
+
+// Squid would serve nobody without a subnet, so that is an error, not a no-op.
+func TestNetworkSubnetsRefusesNone(t *testing.T) {
+	enginetest.Fake(t, "network inspect=> ")
+	if _, err := podmanEngine(t).NetworkSubnets(t.Context(), "n"); err == nil {
+		t.Error("a network without subnets was accepted")
+	}
+}
+
 func TestLogs(t *testing.T) {
 	enginetest.Fake(t, "logs --tail 50=>Accepting HTTP")
 	got := podmanEngine(t).Logs(t.Context(), "c", 50)

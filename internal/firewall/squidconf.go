@@ -14,9 +14,9 @@ type Policy struct {
 // Paths inside the firewall container. /etc/cjx is the session directory.
 const allowlistInContainer = "/etc/cjx/allowlist"
 
-// squidConfig is the session's squid.conf. upstream is a host:port parent proxy,
-// or "".
-func squidConfig(p Policy, upstream string) string {
+// squidConfig is the session's squid.conf. subnets are the session network's,
+// the only clients Squid serves; upstream is a host:port parent proxy, or "".
+func squidConfig(p Policy, subnets []string, upstream string) string {
 	var b strings.Builder
 	line := func(format string, args ...any) { fmt.Fprintf(&b, format+"\n", args...) }
 
@@ -24,6 +24,8 @@ func squidConfig(p Policy, upstream string) string {
 	line("http_port 8080")
 
 	line("")
+	line("acl session src %s", strings.Join(subnets, " "))
+	line("http_access deny !session")
 	// -n: no reverse DNS, so an IP destination never matches.
 	line(`acl allowed_dst dstdomain -n "%s"`, allowlistInContainer)
 	line("acl SSL_ports port 443")

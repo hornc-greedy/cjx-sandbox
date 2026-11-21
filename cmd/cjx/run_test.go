@@ -406,6 +406,7 @@ func TestRunAgentStartsTheSandboxBehindTheFirewall(t *testing.T) {
 	// label, so the hash never matches and the build path runs too.
 	c := enginetest.Fake(t, "image inspect --format=>sha256:1"+
 		";logs=>Accepting HTTP connections"+
+		";network inspect=>10.89.0.0/24"+
 		";inspect --format=>10.89.0.7")
 
 	if err := runAgent(t.Context(), mustEngine(t), "", runOpts{}); err != nil {
@@ -445,6 +446,7 @@ func TestRunAgentCarriesTheHomeOver(t *testing.T) {
 		";podman volume exists=>ok"+
 		";image inspect --format=>sha256:1"+
 		";logs=>Accepting HTTP connections"+
+		";network inspect=>10.89.0.0/24"+
 		";inspect --format=>10.89.0.7")
 	e, err := engine.Detect(t.Context(), engine.Docker)
 	if err != nil {

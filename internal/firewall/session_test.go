@@ -17,6 +17,7 @@ func TestStart(t *testing.T) {
 	t.Setenv("XDG_CACHE_HOME", t.TempDir())
 	t.Setenv("HOME", t.TempDir())
 	c := enginetest.Fake(t, "network create=>ok"+
+		";network inspect=>10.89.0.0/24 "+
 		";run -d=>ok"+
 		";logs=>Accepting HTTP connections"+
 		";inspect --format=>10.89.0.7")
@@ -49,6 +50,7 @@ func TestStartReportsAnExitedFirewall(t *testing.T) {
 	t.Setenv("XDG_CACHE_HOME", t.TempDir())
 	t.Setenv("HOME", t.TempDir())
 	enginetest.Fake(t, "network create=>ok"+
+		";network inspect=>10.89.0.0/24"+
 		";run -d=>ok"+
 		";logs=>squid: ERROR: bad allowlist"+
 		";ps -q=>|"+

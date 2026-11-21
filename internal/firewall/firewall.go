@@ -91,7 +91,14 @@ func Start(
 		s.cleanup()
 		return nil, err
 	}
-	conf := squidConfig(p, DetectUpstreamProxy())
+	// Squid also sits on the default network, where other containers could
+	// reach it. It serves the session's subnets alone.
+	subnets, err := e.NetworkSubnets(ctx, s.network)
+	if err != nil {
+		s.cleanup()
+		return nil, err
+	}
+	conf := squidConfig(p, subnets, DetectUpstreamProxy())
 	// 0o644: bind-mounted to firewall UID, needs world-readable.
 	err = os.WriteFile(filepath.Join(s.dir, "squid.conf"), []byte(conf), 0o644) //nolint:gosec
 	if err != nil {

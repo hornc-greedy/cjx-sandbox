@@ -25,6 +25,7 @@ type Engine struct {
 
 	defaultNetwork string   // the outbound network the firewall also joins
 	imageIDTmpl    string   // --format template naming an image's content id
+	subnetTmpl     string   // network inspect --format template listing its subnets
 	noNewPrivs     string   // --security-opt value that blocks setuid escalation
 	pullNewer      string   // build flag asking for a fresher base image
 	existsVerb     string   // subcommand that answers "is this here?" by exit code
@@ -51,6 +52,7 @@ func podman() *Engine {
 		installURL:     "https://podman.io",
 		defaultNetwork: "podman",
 		imageIDTmpl:    "{{.Id}}",
+		subnetTmpl:     "{{range .Subnets}}{{.Subnet}} {{end}}",
 		noNewPrivs:     "no-new-privileges",
 		pullNewer:      "--pull=newer",
 		existsVerb:     "exists",
@@ -80,6 +82,7 @@ func docker() *Engine {
 		// --http-proxy; the empty slices are what those absences look like here.
 		defaultNetwork:  "bridge",
 		imageIDTmpl:     "{{.ID}}",
+		subnetTmpl:      "{{range .IPAM.Config}}{{.Subnet}} {{end}}",
 		noNewPrivs:      "no-new-privileges:true",
 		pullNewer:       "--pull",
 		existsVerb:      "inspect",
@@ -177,6 +180,20 @@ func (e *Engine) bindMount(hostPath, containerPath, mode, label string) string {
 func (e *Engine) NetworkCreateArgs(name string) []string {
 	args := append([]string{"network", "create"}, e.networkFlags...)
 	return append(args, name)
+}
+
+// NetworkSubnets lists the subnets of a network in CIDR form.
+func (e *Engine) NetworkSubnets(ctx context.Context, name string) ([]string, error) {
+	out, err := exec.CommandContext(ctx, e.bin,
+		"network", "inspect", "--format", e.subnetTmpl, name).Output()
+	if err != nil {
+		return nil, fmt.Errorf("inspect network %s: %w", name, err)
+	}
+	subnets := strings.Fields(string(out))
+	if len(subnets) == 0 {
+		return nil, fmt.Errorf("network %s has no subnet", name)
+	}
+	return subnets, nil
 }
 
 // NoProxyInjectArgs stop the runtime from adding proxy variables of its own; cjx

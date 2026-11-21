@@ -18,6 +18,7 @@ func TestSquidConfig(t *testing.T) {
 			policy: Policy{Hosts: []string{"api.anthropic.com"}},
 			want: []string{
 				"http_port 8080\n", "http_access allow CONNECT SSL_ports allowed_dst",
+				"acl session src 10.89.0.0/24\nhttp_access deny !session\n",
 			},
 		},
 		{
@@ -36,7 +37,7 @@ func TestSquidConfig(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			got := squidConfig(c.policy, c.upstream)
+			got := squidConfig(c.policy, []string{"10.89.0.0/24"}, c.upstream)
 			for _, w := range c.want {
 				if !strings.Contains(got, w) {
 					t.Errorf("missing %q in:\n%s", w, got)
