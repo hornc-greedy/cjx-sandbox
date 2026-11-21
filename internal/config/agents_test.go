@@ -4,6 +4,7 @@ import (
 	"errors"
 	"io/fs"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -413,5 +414,104 @@ func TestLoadAgentsHasCodex(t *testing.T) {
 	}
 	if got := VolumeName(*codex, codex.Modes[0]); got != "cjx-home-codex-subscription" {
 		t.Errorf("volume = %q, want cjx-home-codex-subscription", got)
+	}
+}
+
+func TestValidateCredentials(t *testing.T) {
+	good := Credential{
+		Name: "claude-token", Env: "CLAUDE_CODE_OAUTH_TOKEN",
+		Hosts: []string{"api.anthropic.com", "api.example.com"}, Header: "Authorization",
+		Format: "Bearer %s",
+	}
+	agent := func(cs ...Credential) []Agent {
+		return []Agent{{Name: "a", Modes: []Mode{{Name: "m", Volume: "v", Credentials: cs}}}}
+	}
+	if err := validateAgents(agent(good)); err != nil {
+		t.Errorf("valid credential rejected: %v", err)
+	}
+	if err := validateAgents(agent(good, good)); err == nil ||
+		!strings.Contains(err.Error(), "defined twice") {
+		t.Errorf("a credential defined twice: %v", err)
+	}
+	bad := []struct {
+		name string
+		edit func(*Credential)
+		want string
+	}{
+		{"name with a slash", func(c *Credential) { c.Name = "a/b" }, "invalid name"},
+		{"env with a dash", func(c *Credential) { c.Env = "A-B" }, "invalid env"},
+		{"header with a space", func(c *Credential) { c.Header = "X Key" }, "invalid header"},
+		{"format without %s", func(c *Credential) { c.Format = "Bearer" }, "exactly one"},
+		{"format with two %s", func(c *Credential) { c.Format = "%s %s" }, "exactly one"},
+		{"format with %d", func(c *Credential) { c.Format = "%d %s" }, "exactly one"},
+		{"format with a quote", func(c *Credential) { c.Format = `"%s"` }, "quote"},
+		{"format with a line break", func(c *Credential) { c.Format = "%s\nX: y" }, "line break"},
+		{"no hosts", func(c *Credential) { c.Hosts = nil }, "no hosts"},
+		{"host with a port", func(c *Credential) { c.Hosts = []string{"h.com:443"} }, "invalid host"},
+		{"host with a path", func(c *Credential) { c.Hosts = []string{"h.com/x"} }, "invalid host"},
+		{"wildcard host", func(c *Credential) { c.Hosts = []string{"*.h.com"} }, "exactly"},
+	}
+	for _, c := range bad {
+		t.Run(c.name, func(t *testing.T) {
+			cred := good
+			cred.Hosts = slices.Clone(good.Hosts)
+			c.edit(&cred)
+			err := validateAgents(agent(cred))
+			if err == nil {
+				t.Fatal("want error, got nil")
+			}
+			if !strings.Contains(err.Error(), c.want) {
+				t.Errorf("error %q does not mention %q", err, c.want)
+			}
+		})
+	}
+}
+
+// A local mode of a built-in agent may have credentials, and a key the block
+// does not know is refused like any other.
+func TestLoadAgentsReadsCredentials(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	if err := os.MkdirAll(Path(), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	const local = `[[agent]]
+name = "claude"
+
+  [[agent.mode]]
+  name = "Key"
+  volume = "claude-key"
+
+    [[agent.mode.credential]]
+    name = "anthropic-key"
+    env = "ANTHROPIC_API_KEY"
+    hosts = ["api.anthropic.com"]
+    header = "x-api-key"
+    format = "%s"
+`
+	if err := os.WriteFile(Path(LocalAgentsFile), []byte(local), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	agents, err := LoadAgents()
+	if err != nil {
+		t.Fatalf("LoadAgents: %v", err)
+	}
+	var got []Credential
+	for _, a := range agents {
+		for _, m := range a.Modes {
+			if m.Name == "Key" {
+				got = m.Credentials
+			}
+		}
+	}
+	if len(got) != 1 || got[0].Header != "x-api-key" || got[0].Env != "ANTHROPIC_API_KEY" {
+		t.Errorf("credential not read: %+v", got)
+	}
+
+	typo := strings.Replace(local, "header =", "headers =", 1)
+	if err := os.WriteFile(Path(LocalAgentsFile), []byte(typo), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := LoadAgents(); err == nil || !strings.Contains(err.Error(), "headers") {
+		t.Errorf("a misspelled credential key was accepted: %v", err)
 	}
 }

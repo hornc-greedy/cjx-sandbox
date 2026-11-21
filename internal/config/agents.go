@@ -45,14 +45,29 @@ type Agent struct {
 
 // Mode maps to one [[agent.mode]] block.
 type Mode struct {
-	Name       string   `toml:"name"`
-	Display    string   `toml:"display"`
-	AllowHosts []string `toml:"allow_hosts"`
-	Volume     string   `toml:"volume"`
-	CPUs       int      `toml:"cpus"`
-	Memory     string   `toml:"memory"`
-	PIDs       int      `toml:"pids"`
+	Name        string       `toml:"name"`
+	Display     string       `toml:"display"`
+	AllowHosts  []string     `toml:"allow_hosts"`
+	Volume      string       `toml:"volume"`
+	CPUs        int          `toml:"cpus"`
+	Memory      string       `toml:"memory"`
+	PIDs        int          `toml:"pids"`
+	Credentials []Credential `toml:"credential"`
 }
+
+// A Credential maps to one [[agent.mode.credential]] block. It is a secret the
+// agent only sees as a placeholder, which the firewall swaps for the stored value
+// on its way to Hosts.
+type Credential struct {
+	Name   string   `toml:"name"`   // key in the credential store
+	Env    string   `toml:"env"`    // variable that holds the placeholder
+	Hosts  []string `toml:"hosts"`  // where the firewall sends the secret
+	Header string   `toml:"header"` // request header that holds it
+	Format string   `toml:"format"` // header value, %s stands for the secret
+}
+
+// CredentialPlaceholder is what the agent holds in place of every secret.
+const CredentialPlaceholder = "proxy-managed"
 
 // Settings are the per-run values left after mode, agent and the built-in
 // defaults have been folded together.
@@ -117,6 +132,53 @@ func KnownVolumes(agents []Agent) map[string]bool {
 // nameRE matches the container and volume names Podman and Docker accept.
 var nameRE = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9_.-]*$`)
 
+// envRE matches a POSIX environment variable name.
+var envRE = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
+
+// headerRE matches an HTTP field name (RFC 9110 token).
+var headerRE = regexp.MustCompile("^[!#$%&'*+.^_`|~0-9A-Za-z-]+$")
+
+// hostRE matches a host name, optionally as a *. wildcard for its subdomains.
+var hostRE = regexp.MustCompile(
+	`^(\*\.)?[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?(\.[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?)*$`)
+
+// validateCredentials rejects a block the firewall could not turn into a
+// header for the right hosts.
+func validateCredentials(a Agent, m Mode) error {
+	seen := map[string]bool{}
+	for _, c := range m.Credentials {
+		where := fmt.Sprintf("agent %q mode %q credential %q", a.Name, m.Name, c.Name)
+		switch {
+		case !nameRE.MatchString(c.Name):
+			return fmt.Errorf("%s: invalid name (must match %s)", where, nameRE)
+		case seen[c.Name]:
+			return fmt.Errorf("%s: defined twice", where)
+		case !envRE.MatchString(c.Env):
+			return fmt.Errorf("%s: invalid env %q", where, c.Env)
+		case !headerRE.MatchString(c.Header):
+			return fmt.Errorf("%s: invalid header %q", where, c.Header)
+		case strings.Count(c.Format, "%s") != 1 || strings.Count(c.Format, "%") != 1:
+			return fmt.Errorf("%s: format %q must hold exactly one %%s", where, c.Format)
+		case strings.ContainsAny(c.Format, "\"\\\r\n"):
+			return fmt.Errorf("%s: format %q holds a quote, backslash or line break", where, c.Format)
+		case len(c.Hosts) == 0:
+			return fmt.Errorf("%s: no hosts", where)
+		}
+		for _, h := range c.Hosts {
+			// A wildcard can cover subdomains someone else runs, and they would
+			// receive the secret.
+			if strings.HasPrefix(h, "*.") {
+				return fmt.Errorf("%s: host %q must be named exactly, without *.", where, h)
+			}
+			if !hostRE.MatchString(h) {
+				return fmt.Errorf("%s: invalid host %q", where, h)
+			}
+		}
+		seen[c.Name] = true
+	}
+	return nil
+}
+
 // validateAgents rejects names an engine would refuse, an agent or mode defined
 // twice, and a home volume two modes would share.
 func validateAgents(agents []Agent) error {
@@ -168,6 +230,9 @@ func validateAgents(agents []Agent) error {
 			}
 			if seen[m.Name] {
 				return fmt.Errorf("agent %q: mode %q is defined twice", a.Name, m.Name)
+			}
+			if err := validateCredentials(a, m); err != nil {
+				return err
 			}
 			seen[m.Name] = true
 			vol := VolumeName(a, m)
