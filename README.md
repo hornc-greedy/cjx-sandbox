@@ -51,6 +51,7 @@ LLM-driven agents read your prompt, your repo, and the web - and then act on wha
 - **Project read-only by default.** The agent can read your code, but cannot rewrite a file unless you pass `--rw`.
 - **Allow-listed network.** All outbound HTTPS traffic goes through an in-network [Squid](http://www.squid-cache.org/) proxy. Any host that isn't on the allowlist is rejected.
 - **No host privileges.** Container runs unprivileged, dropped capabilities, read-only rootfs, capped CPU / memory / PIDs. Under rootless Podman the daemonless runtime itself has no privileges either; under Docker the daemon runs as root and anyone who can reach it can become root on the host, which cjx cannot take away.
+- **Credentials stay outside.** A mode with a [credential](docs/customize.md#add-a-credential), such as the built-in Claude Code token mode, gives the agent only the placeholder `proxy-managed`. Squid adds the stored value on the way to the API host, so the agent can use the token but never read it.
 - **Persistence is opt-in and explicit.** Agent home (OAuth tokens, history, caches) lives in a named container volume, not on your real filesystem.
 - **`.env` and `secrets/` denied at the Claude layer.** The cjx-base image ships a Claude Code managed-settings policy (`/etc/claude-code/managed-settings.json`) that blocks Claude Code's file tools from reading `.env`, `.env.*` and `secrets/**`, so credentials don't leak into the agent's context even when project read access is granted. The policy is Claude Code's own - codex has no read-deny to set, so it reads what the mount gives it.
 
@@ -60,6 +61,7 @@ LLM-driven agents read your prompt, your repo, and the web - and then act on wha
 | Project | Read-only unless `--rw` | Read-only unless `--rw` |
 | Network | Squid allowlist, port 443 only | Squid allowlist, port 443 only |
 | Privileges | No capabilities, read-only root, capped CPU / memory / PIDs | The same, inside the VM |
+| Credentials | Placeholder in the agent, value added by Squid | Placeholder in the agent, value added by Squid |
 | Engines | Podman, Docker | Podman with `crun-krun` |
 
 As a container it's a *practical* boundary, not a defence against a kernel exploit. [MicroVM](docs/engines.md#microvm) covers what `--vm` needs.
@@ -134,7 +136,7 @@ the sandbox. [Signing in](docs/sign-in.md) walks through both.
 |---|---|
 | `--rw` | Mount your project read-write so the agent can edit files |
 | `--shell` | Drop into bash inside the sandbox (handy to inspect the home volume) |
-| `--no-firewall` | Drop the allowlist: the agent reaches any host; cjx asks you to confirm first |
+| `--no-firewall` | Drop the allowlist so the agent reaches any host. Squid still adds credentials, and cjx asks you to confirm first |
 | `--vm` | Run the agent in a microVM with a kernel of its own; needs Podman with `crun-krun`, see [MicroVM](docs/engines.md#microvm) |
 | `--select` | Re-prompt for agent and mode instead of reusing your last selection |
 | `--add-dir PATH` | Mount an extra host directory into the sandbox at the same path (repeatable), read-only unless `--rw` is set. For Claude it is also passed through as `--add-dir` so the agent works with it |

@@ -98,6 +98,12 @@ func runSandbox(ctx context.Context, e *engine.Engine, arg string, opts runOpts)
 
 	config.SaveSelection(agent, mode)
 
+	// Asked before the image builds, so nobody waits through a build for a prompt.
+	secrets, err := modeSecrets(mode)
+	if err != nil {
+		return err
+	}
+
 	cwd, err := os.Getwd()
 	if err != nil {
 		return err
@@ -121,9 +127,10 @@ func runSandbox(ctx context.Context, e *engine.Engine, arg string, opts runOpts)
 		return err
 	}
 
-	// Squid runs under --no-firewall too and lets every host through then.
+	// Squid runs under --no-firewall too. It lets every host through then, and
+	// still adds the credentials.
 	session, err := firewall.Start(ctx, e, agent, mode, firewall.Policy{
-		Hosts: allowlistFor(agent, mode), Open: opts.noFirewall,
+		Hosts: allowlistFor(agent, mode), Open: opts.noFirewall, Secrets: secrets,
 	})
 	if err != nil {
 		return err
@@ -138,6 +145,9 @@ func runSandbox(ctx context.Context, e *engine.Engine, arg string, opts runOpts)
 	run := sandboxRun{
 		runOpts: opts, Agent: agent, Mode: mode, Workdir: cwd, MCPPath: mcp,
 		Network: session.Network(), ProxyURL: session.ProxyURL(),
+	}
+	if len(secrets) > 0 {
+		run.CACert = firewall.CACertPath()
 	}
 	args := buildRunArgs(e, run)
 	return e.RunInteractive(ctx, args...)

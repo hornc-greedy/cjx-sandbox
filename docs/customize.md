@@ -6,6 +6,8 @@ Everything user-facing lives in `~/.config/cjx/`:
 ~/.config/cjx/
 |-- agents.local.toml       Optional: agents of your own, or more modes for a built-in one
 |-- allowlist               Extra firewall hostnames beyond the agent defaults
+|-- ca/                     The firewall's CA, made the first time a mode uses a credential
+|-- credentials/            Stored credentials, where no system keyring answers
 \-- mcp-server/             Applied to agents with mcp = true
     |-- mcp.json            Optional: MCP servers (tools your agent can use)
     \-- Containerfile       Optional: extra container layer for those tools
@@ -51,6 +53,41 @@ name = "claude"
 ```
 
 Keys cjx does not know are refused by name rather than ignored - a misspelled `allow_host` would otherwise leave you with a firewall that quietly blocks more than you meant.
+
+## Add a credential
+
+A credential is a secret the agent never holds. The agent gets the placeholder
+`proxy-managed` in `env`. For the listed hosts, Squid opens the TLS connection
+with a CA of its own, which the agent trusts through `NODE_EXTRA_CA_CERTS`, drops
+what the agent sent in `header` and sends `format` with the stored value instead.
+Every other host keeps its own certificate and gets the request untouched.
+
+The block below adds a Claude Code mode that uses an Anthropic API key:
+
+```toml
+[[agent]]
+name = "claude"
+
+  [[agent.mode]]
+  name = "Key"
+  display = "Anthropic API key"
+  volume = "claude-key"
+
+    [[agent.mode.credential]]
+    name = "anthropic-api-key"     # entry in the keyring or under credentials/
+    env = "ANTHROPIC_API_KEY"      # variable that holds the placeholder
+    hosts = ["api.anthropic.com"]  # where the value goes; joins the allowlist
+    header = "x-api-key"
+    format = "%s"                  # header value, %s stands for the secret
+```
+
+cjx keeps the value in the system
+keyring, or in `~/.config/cjx/credentials/<name>` with mode 0600 where no keyring
+answers. A value holds no spaces, quotes, backslashes, percent signs or control
+characters. Squid adds it only to requests inside TLS, never to plain HTTP. `hosts` names each host exactly, because
+a `*.` wildcard could cover a subdomain someone else runs, and that host would
+receive the secret. The hosts are reached only by programs that read
+`NODE_EXTRA_CA_CERTS`, which Claude Code and other agents on Node.js do.
 
 ## Extend the allowlist
 

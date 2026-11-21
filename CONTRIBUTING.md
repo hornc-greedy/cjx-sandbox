@@ -54,7 +54,7 @@ cmd/cjx/            one file per command (main, install, run, config, migrate, e
 internal/config/    paths, built-in and local agents, allowlist, remembered selection
 internal/engine/    the container runtime cjx drives
 internal/image/     the four image layers and their drift hashes
-internal/firewall/  per-session Squid, network, allowlist file
+internal/firewall/  per-session Squid and its config, network, allowlist file, CA
 internal/credential/ stored credentials, in the system keyring or a file
 internal/ui/        terminal output and prompts
 container/          container.go (//go:embed), Containerfile, entrypoint.sh, managed-settings.json, default-agents.toml, firewall/{Containerfile,entrypoint.sh}
@@ -74,7 +74,7 @@ Four image kinds, all `localhost/`-tagged (no registry pull):
 | Image | Built from | Rebuild trigger |
 |---|---|---|
 | `cjx-base:latest` | `container/Containerfile` - Debian + bubblewrap/curl/fd/git/jq/less/ripgrep + Node.js 26 (NodeSource) + agent user (uid 1000) + Claude Code managed-settings at `/etc/claude-code/managed-settings.json` | Drift-Hash mismatch (embedded build context changed); `cjx update` also pulls a newer Debian |
-| `cjx-firewall:latest` | `container/firewall/Containerfile` - Debian + Squid | Drift-Hash mismatch (embedded build context changed); `cjx update` also pulls a newer Debian |
+| `cjx-firewall:latest` | `container/firewall/Containerfile` - Debian + Squid built with OpenSSL (`squid-openssl`) | Drift-Hash mismatch (embedded build context changed); `cjx update` also pulls a newer Debian |
 | `cjx-agent-<name>:latest` | Dynamically-generated Containerfile (FROM `cjx-base` + apt packages + agent install) | Drift-Hash mismatch (any of `Agent.Name`, `Binary`, `Install`, `Packages`, generated Containerfile, base-digest changed) |
 | `cjx-user-<name>:latest` | Tag-alias of `cjx-agent-<name>` unless the agent sets `mcp = true` and a `mcp-server/Containerfile` exists; then FROM `cjx-agent-<name>` wrapped with that Containerfile | Drift-Hash over the build-context tree + agent-image digest |
 
@@ -105,9 +105,36 @@ When `cjx run` exits, `defer firewall.Stop` removes the container, the network a
 
 ### Upstream HTTP proxy
 
-If `https_proxy` / `http_proxy` are set on the host and reachable within 1s (TCP probe), the session's `squid.conf` gets `cache_peer <host> parent <port> 0 no-query default` + `never_direct allow all` instead of the public `dns_nameservers` line (corp networks usually block 1.1.1.1/8.8.8.8).
+If `https_proxy` / `http_proxy` are set on the host and reachable within 1s (TCP probe), the session's `squid.conf` gets `cache_peer <host> parent <port> 0 no-query default` + `never_direct allow all` instead of the public `dns_nameservers` line (corp networks usually block 1.1.1.1/8.8.8.8). Requests Squid opens to add a credential go through that parent as well.
 
 When the env vars are set but unreachable (e.g. a `.zshrc` entry while working from home), the probe falls back to direct out.
+
+### Credentials
+
+A mode's `[[agent.mode.credential]]` blocks become `firewall.Secret`s, each the
+definition plus the value `credential.Get` reads from the system keyring
+(`github.com/zalando/go-keyring`, service `cjx`) or from
+`~/.config/cjx/credentials/<name>`.
+
+With at least one secret, the session's `squid.conf` opens its port with
+`ssl-bump`. A tunnel whose CONNECT target is not a credential host is spliced
+before Squid looks at it, so any protocol passes. The others are peeked at and
+bumped only when the TLS server name is a credential host too. For each
+credential it denies the agent's own `header` towards its hosts and includes
+`/run/cjx/credentials.conf`, where a `request_header_add` per credential contains
+the value, so two credentials on the same header but different hosts never
+overwrite each other. Both rules also require `proto HTTPS`, so plain HTTP and the
+CONNECT Squid sends to a parent proxy never get a value.
+
+The values never touch the session directory or a command line. `RunDetached`
+passes `CJX_CA` (the CA from `EnsureCA`, under `~/.config/cjx/ca/`) and
+`CJX_CREDENTIALS` as `-e NAME` and sets them in the engine's own environment.
+The firewall entrypoint writes both into the `/run` tmpfs with umask 077, creates
+the certificate database there, unsets them and starts Squid. The engine keeps
+the container's environment for as long as the container exists, so whoever can
+inspect the user's containers can read them. The agent gets the
+placeholder `proxy-managed` in each credential's `env`, the CA certificate at
+`/tmp/cjx-ca.pem` and `NODE_EXTRA_CA_CERTS` pointing at it.
 
 ### How your uid reaches the container
 

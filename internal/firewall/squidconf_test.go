@@ -3,9 +3,20 @@ package firewall
 import (
 	"strings"
 	"testing"
+
+	"github.com/hornc-greedy/cjx-sandbox/internal/config"
 )
 
+func secret(name string, hosts []string, header, format, value string) Secret {
+	return Secret{Credential: config.Credential{
+		Name: name, Hosts: hosts, Header: header, Format: format,
+	}, Value: value}
+}
+
 func TestSquidConfig(t *testing.T) {
+	claude := secret("claude", []string{"api.anthropic.com"}, "Authorization", "Bearer %s", "tok")
+	gh := secret("gh", []string{"api.github.com", "uploads.github.com"},
+		"Authorization", "token %s", "ghp")
 	cases := []struct {
 		name     string
 		policy   Policy
@@ -14,18 +25,43 @@ func TestSquidConfig(t *testing.T) {
 		wantNot  []string
 	}{
 		{
-			name:   "the allowlist lets its hosts through",
+			name:   "allowlist without credentials opens no tunnel",
 			policy: Policy{Hosts: []string{"api.anthropic.com"}},
 			want: []string{
 				"http_port 8080\n", "http_access allow CONNECT SSL_ports allowed_dst",
-				"acl session src 10.89.0.0/24\nhttp_access deny !session\n",
+				"acl session src 10.89.0.0/24\nacl https proto HTTPS\nhttp_access deny !session\n",
+			},
+			wantNot: []string{
+				"ssl-bump", "ssl_bump", "request_header", "include", "allow https",
 			},
 		},
 		{
-			name:    "open lets everything through",
-			policy:  Policy{Open: true},
-			want:    []string{"http_access deny !session\nhttp_access allow all\n"},
-			wantNot: []string{"allowed_dst", "http_access deny all"},
+			name:   "open lets everything through",
+			policy: Policy{Open: true},
+			want:   []string{"http_access deny !session\nhttp_access allow all\n"},
+			wantNot: []string{
+				"allowed_dst", "http_access deny all", "ssl-bump",
+			},
+		},
+		{
+			name:   "credentials open only their hosts",
+			policy: Policy{Secrets: []Secret{claude, gh}},
+			want: []string{
+				"http_port 8080 ssl-bump tls-cert=/run/cjx/ca.pem\n",
+				"acl credential_connect dstdomain -n api.anthropic.com api.github.com" +
+					" uploads.github.com\n",
+				"acl credential_tls ssl::server_name api.anthropic.com api.github.com" +
+					" uploads.github.com\n",
+				"ssl_bump splice !credential_connect\nssl_bump peek step1\n" +
+					"ssl_bump bump credential_tls\nssl_bump splice all\n",
+				"acl credential_0 dstdomain -n api.anthropic.com\n",
+				"request_header_access Authorization deny https credential_0\n",
+				"acl credential_1 dstdomain -n api.github.com uploads.github.com\n",
+				"request_header_access Authorization deny https credential_1\n",
+				"include /run/cjx/credentials.conf\n",
+				"http_access allow https SSL_ports allowed_dst",
+			},
+			wantNot: []string{"tok", "ghp"},
 		},
 		{
 			name:     "an upstream proxy takes over name resolution",
@@ -55,5 +91,19 @@ func TestSquidConfig(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// Each credential gets its own header, and only on the way to its own hosts:
+// two Authorization headers on different hosts must not overwrite each other.
+func TestCredentialLines(t *testing.T) {
+	got := credentialLines([]Secret{
+		secret("claude", []string{"api.anthropic.com"}, "Authorization", "Bearer %s", "tok"),
+		secret("key", []string{"api.openai.com"}, "x-api-key", "%s", "sk"),
+	})
+	want := "request_header_add Authorization \"Bearer tok\" https credential_0\n" +
+		"request_header_add x-api-key \"sk\" https credential_1\n"
+	if got != want {
+		t.Errorf("got:\n%s\nwant:\n%s", got, want)
 	}
 }

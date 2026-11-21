@@ -41,12 +41,15 @@ func TestBuiltinHosts(t *testing.T) {
 		Name:       "claude",
 		AllowHosts: []string{"api.anthropic.com"},
 		Modes: []config.Mode{
-			{Name: "work", AllowHosts: []string{"work.example.com"}},
+			{
+				Name: "work", AllowHosts: []string{"work.example.com"},
+				Credentials: []config.Credential{{Hosts: []string{"api.example.com"}}},
+			},
 			{Name: "subscription"},
 		},
 	}}
 	got := builtinHosts(agents)
-	want := []string{"api.anthropic.com", "work.example.com"}
+	want := []string{"api.anthropic.com", "work.example.com", "api.example.com"}
 	if len(got) != len(want) {
 		t.Fatalf("got %v, want %v", got, want)
 	}

@@ -1,6 +1,7 @@
 package firewall
 
 import (
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -21,7 +22,7 @@ func TestStart(t *testing.T) {
 	c := enginetest.Fake(t, "network create=>ok"+
 		";network inspect=>10.89.0.0/24 "+
 		";run -d=>ok"+
-		";logs=>Accepting HTTP connections"+
+		";logs=>Accepting HTTP Socket connections at conn13 local=[::]:8080"+
 		";inspect --format=>10.89.0.7")
 	a, m := config.Agent{Name: "claude"}, config.Mode{Name: "sub"}
 	s, err := Start(t.Context(), podmanEngine(t), a, m, Policy{Hosts: []string{"api.anthropic.com"}})
@@ -93,6 +94,54 @@ func TestStartOpen(t *testing.T) {
 	}
 	if !strings.Contains(string(conf), "acl session src 10.89.3.0/24 fd00::/64\n") {
 		t.Errorf("Squid serves more than the session network:\n%s", conf)
+	}
+}
+
+// A credential reaches Squid through the environment only. Neither the command
+// line nor the session directory, which other users can read, holds it.
+func TestStartKeepsSecretsOffDisk(t *testing.T) {
+	t.Setenv("XDG_CACHE_HOME", t.TempDir())
+	t.Setenv("HOME", t.TempDir())
+	c := enginetest.Fake(t, "network create=>ok"+
+		";network inspect=>10.89.0.0/24"+
+		";run -d=>ok"+
+		";logs=>Accepting SSL bumped HTTP Socket connections at conn13"+
+		";inspect --format=>10.89.0.7")
+	a, m := config.Agent{Name: "claude"}, config.Mode{Name: "sub"}
+	secret := Secret{Credential: config.Credential{
+		Hosts: []string{"api.anthropic.com"}, Header: "Authorization", Format: "Bearer %s",
+	}, Value: "sk-secret"}
+	s, err := Start(t.Context(), podmanEngine(t), a, m, Policy{Secrets: []Secret{secret}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer Stop(s)
+
+	if !c.Got("run -d") {
+		t.Fatalf("no firewall started: %v", c.All())
+	}
+	for _, call := range c.All() {
+		if strings.Contains(call, "sk-secret") || strings.Contains(call, "PRIVATE KEY") {
+			t.Errorf("a secret reached the command line: %s", call)
+		}
+		if strings.HasPrefix(call, "run -d") &&
+			(!strings.Contains(call, "-e CJX_CA") || !strings.Contains(call, "-e CJX_CREDENTIALS")) {
+			t.Errorf("the firewall gets no CA or credentials: %s", call)
+		}
+	}
+	err = filepath.WalkDir(s.dir, func(path string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() {
+			return err
+		}
+		b, err := os.ReadFile(path)
+		if err == nil && (strings.Contains(string(b), "sk-secret") ||
+			strings.Contains(string(b), "PRIVATE KEY")) {
+			t.Errorf("%s holds a secret", path)
+		}
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
 	}
 }
 

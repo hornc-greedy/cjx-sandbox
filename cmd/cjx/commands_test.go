@@ -10,9 +10,15 @@ import (
 
 	"github.com/hornc-greedy/cjx-sandbox/internal/engine/enginetest"
 	"github.com/hornc-greedy/cjx-sandbox/internal/image"
+
+	"github.com/zalando/go-keyring"
 )
 
-func TestMain(m *testing.M) { enginetest.Main(m) }
+func TestMain(m *testing.M) {
+	// A test must never read or write the keyring of whoever runs it.
+	keyring.MockInit()
+	enginetest.Main(m)
+}
 
 // execute drives a command the way the shell would, so the wiring between
 // cobra, the engine and the packages is exercised, not just the pieces.

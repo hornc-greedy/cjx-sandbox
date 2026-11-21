@@ -108,7 +108,12 @@ func Start(
 		return nil, err
 	}
 
-	if err := startFirewallContainer(ctx, s); err != nil {
+	secrets, err := containerSecrets(p.Secrets)
+	if err != nil {
+		s.cleanup()
+		return nil, err
+	}
+	if err := startFirewallContainer(ctx, s, secrets); err != nil {
 		s.cleanup()
 		return nil, err
 	}
@@ -239,8 +244,28 @@ func DetectUpstreamProxy() string {
 	return hostPort
 }
 
+// containerSecrets is what the firewall container gets through its
+// environment: the CA it signs host certificates with, and the credential lines.
+// Without credentials it gets nothing and opens no tunnel.
+func containerSecrets(secrets []Secret) ([]string, error) {
+	if len(secrets) == 0 {
+		return nil, nil
+	}
+	cert, key, err := EnsureCA()
+	if err != nil {
+		return nil, fmt.Errorf("firewall CA: %w", err)
+	}
+	return []string{
+		"CJX_CA=" + string(cert) + string(key),
+		"CJX_CREDENTIALS=" + credentialLines(secrets),
+	}, nil
+}
+
+// Squid reports a plain and a TLS-opening port with different words before these.
+const squidReady = "HTTP Socket connections at"
+
 // Blocks until Squid reports it is accepting, so the agent never starts too early.
-func startFirewallContainer(ctx context.Context, s *Session) error {
+func startFirewallContainer(ctx context.Context, s *Session, secrets []string) error {
 	args := []string{
 		"--tmpfs", "/var/spool/squid",
 		"--tmpfs", "/var/log/squid",
@@ -254,7 +279,7 @@ func startFirewallContainer(ctx context.Context, s *Session) error {
 	// The outbound network so Squid reaches the upstream, the session's own so
 	// the agent talks to this Squid.
 	networks := []string{s.eng.DefaultNetwork(), s.network}
-	if err := s.eng.RunDetached(ctx, s.container, networks, args, nil); err != nil {
+	if err := s.eng.RunDetached(ctx, s.container, networks, args, secrets); err != nil {
 		return err
 	}
 
@@ -262,7 +287,7 @@ func startFirewallContainer(ctx context.Context, s *Session) error {
 	defer cancel()
 	for waitCtx.Err() == nil {
 		out := s.eng.Logs(waitCtx, s.container, 50)
-		if bytes.Contains(out, []byte("Accepting HTTP")) {
+		if bytes.Contains(out, []byte(squidReady)) {
 			return nil
 		}
 		if !s.eng.IsRunning(s.container) {

@@ -2,9 +2,9 @@ FROM debian:trixie-slim
 
 ENV DEBIAN_FRONTEND=noninteractive
 
-# cjx writes squid.conf per session.
+# squid-openssl can open TLS to add a credential. cjx writes squid.conf per session.
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends squid \
+    && apt-get install -y --no-install-recommends squid-openssl \
     && rm -rf /var/lib/apt/lists/* /etc/squid/squid.conf
 
 COPY entrypoint.sh /usr/local/bin/cjx-firewall-entrypoint

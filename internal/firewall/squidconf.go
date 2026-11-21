@@ -3,29 +3,55 @@ package firewall
 import (
 	"fmt"
 	"net"
+	"slices"
 	"strings"
+
+	"github.com/hornc-greedy/cjx-sandbox/internal/config"
 )
 
 // A Policy is what one session's Squid lets through.
 type Policy struct {
-	Hosts []string // the allowlist, unless Open
-	Open  bool     // any host on any port, for --no-firewall
+	Hosts   []string // the allowlist, unless Open
+	Open    bool     // any host on any port, for --no-firewall
+	Secrets []Secret // credentials to add on the way to their hosts
 }
 
-// Paths inside the firewall container. /etc/cjx is the session directory.
-const allowlistInContainer = "/etc/cjx/allowlist"
+// A Secret is a credential with the value the firewall puts into its header.
+type Secret struct {
+	config.Credential
+	Value string
+}
 
-// squidConfig is the session's squid.conf. subnets are the session network's,
-// the only clients Squid serves; upstream is a host:port parent proxy, or "".
+// Paths inside the firewall container. /etc/cjx is the session directory,
+// /run/cjx a tmpfs the entrypoint fills from the environment.
+const (
+	allowlistInContainer   = "/etc/cjx/allowlist"
+	caInContainer          = "/run/cjx/ca.pem"
+	certDBInContainer      = "/run/cjx/ssl_db"
+	credentialsInContainer = "/run/cjx/credentials.conf"
+)
+
+// squidConfig is the session's squid.conf. It holds no secret. Those reach the
+// container through credentialLines. subnets are the session network's, the
+// only clients Squid serves. upstream is a host:port parent proxy, or "".
 func squidConfig(p Policy, subnets []string, upstream string) string {
 	var b strings.Builder
 	line := func(format string, args ...any) { fmt.Fprintf(&b, format+"\n", args...) }
 
 	line("# Written by cjx for one session.")
-	line("http_port 8080")
+	if len(p.Secrets) == 0 {
+		line("http_port 8080")
+	} else {
+		line("http_port 8080 ssl-bump tls-cert=%s", caInContainer)
+		line("sslcrtd_program /usr/lib/squid/security_file_certgen -s %s -M 4MB",
+			certDBInContainer)
+		// The helpers count against the container's PID limit.
+		line("sslcrtd_children 4 startup=1 idle=1")
+	}
 
 	line("")
 	line("acl session src %s", strings.Join(subnets, " "))
+	line("acl https proto HTTPS")
 	line("http_access deny !session")
 	if p.Open {
 		line("http_access allow all")
@@ -35,7 +61,33 @@ func squidConfig(p Policy, subnets []string, upstream string) string {
 		line("acl SSL_ports port 443")
 		line("acl CONNECT method CONNECT")
 		line("http_access allow CONNECT SSL_ports allowed_dst")
+		if len(p.Secrets) > 0 {
+			// The requests inside a tunnel the firewall opens to add a credential.
+			line("http_access allow https SSL_ports allowed_dst")
+		}
 		line("http_access deny all")
+	}
+
+	if len(p.Secrets) > 0 {
+		// A tunnel is opened only when both the CONNECT target and the TLS
+		// server name are a credential host; every other one passes untouched,
+		// with the server's own certificate and whatever protocol it carries.
+		hosts := strings.Join(secretHosts(p.Secrets), " ")
+		line("")
+		line("acl step1 at_step SslBump1")
+		line("acl credential_connect dstdomain -n %s", hosts)
+		line("acl credential_tls ssl::server_name %s", hosts)
+		line("ssl_bump splice !credential_connect")
+		line("ssl_bump peek step1")
+		line("ssl_bump bump credential_tls")
+		line("ssl_bump splice all")
+		for i, s := range p.Secrets {
+			line("acl credential_%d dstdomain -n %s", i, strings.Join(s.Hosts, " "))
+			// Only requests inside a TLS tunnel, so neither plain HTTP nor the
+			// CONNECT to a parent proxy ever carries the value.
+			line("request_header_access %s deny https credential_%d", s.Header, i)
+		}
+		line("include %s", credentialsInContainer)
 	}
 
 	line("")
@@ -59,4 +111,28 @@ func squidConfig(p Policy, subnets []string, upstream string) string {
 	// CAP_NET_RAW is dropped, so the ICMP pinger would spin on retries.
 	line("pinger_enable off")
 	return b.String()
+}
+
+// credentialLines are the secret half of the configuration: one header per
+// credential, added only on the way to that credential's hosts.
+func credentialLines(secrets []Secret) string {
+	var b strings.Builder
+	for i, s := range secrets {
+		fmt.Fprintf(&b, "request_header_add %s \"%s\" https credential_%d\n",
+			s.Header, fmt.Sprintf(s.Format, s.Value), i)
+	}
+	return b.String()
+}
+
+// secretHosts is every host a credential goes to, once each.
+func secretHosts(secrets []Secret) []string {
+	var hosts []string
+	for _, s := range secrets {
+		for _, h := range s.Hosts {
+			if !slices.Contains(hosts, h) {
+				hosts = append(hosts, h)
+			}
+		}
+	}
+	return hosts
 }

@@ -73,15 +73,28 @@ func resolveAddDirs(dirs []string) ([]string, error) {
 	return out, nil
 }
 
+// allowlistFor is every host the agent may reach. That is its own, its mode's and
+// those a credential is meant for.
 func allowlistFor(a config.Agent, m config.Mode) []string {
 	hosts := slices.Clone(a.AllowHosts)
-	return append(hosts, m.AllowHosts...)
+	hosts = append(hosts, m.AllowHosts...)
+	for _, c := range m.Credentials {
+		hosts = append(hosts, c.Hosts...)
+	}
+	return hosts
 }
 
 // hostEnv is the part of the host environment the agent's env_prefixes forward.
-func hostEnv(a config.Agent) []string {
+// A variable a credential fills with its placeholder is left out.
+func hostEnv(a config.Agent, m config.Mode) []string {
 	var out []string
 	for _, kv := range os.Environ() {
+		name, _, _ := strings.Cut(kv, "=")
+		if slices.ContainsFunc(m.Credentials, func(c config.Credential) bool {
+			return c.Env == name
+		}) {
+			continue
+		}
 		if slices.ContainsFunc(a.EnvPrefixes, func(p string) bool {
 			return strings.HasPrefix(kv, p)
 		}) {
@@ -117,7 +130,11 @@ type sandboxRun struct {
 	MCPPath  string // host mcp.json, empty when the agent has none
 	Network  string // network the session's Squid is reachable on
 	ProxyURL string // that Squid
+	CACert   string // host CA certificate to trust, empty without credentials
 }
+
+// caInSandbox is where the agent finds the firewall's CA certificate.
+const caInSandbox = "/tmp/cjx-ca.pem"
 
 func buildRunArgs(e *engine.Engine, r sandboxRun) []string {
 	mountMode := "ro"
@@ -160,8 +177,16 @@ func buildRunArgs(e *engine.Engine, r sandboxRun) []string {
 	}
 	args = append(args, "--network", r.Network)
 	args = append(args, e.ProxyArgs(r.ProxyURL)...)
-	for _, kv := range append(terminalEnv(), hostEnv(a)...) {
+	for _, kv := range append(terminalEnv(), hostEnv(a, m)...) {
 		args = append(args, "-e", kv)
+	}
+	for _, c := range m.Credentials {
+		args = append(args, "-e", c.Env+"="+config.CredentialPlaceholder)
+	}
+	if r.CACert != "" {
+		// Shared relabel: every session of a credential mode mounts the same file.
+		args = append(args, "-v", e.SharedBindMount(r.CACert, caInSandbox, "ro"),
+			"-e", "NODE_EXTRA_CA_CERTS="+caInSandbox)
 	}
 	args = append(args, image.UserTag(a))
 	if r.shell {

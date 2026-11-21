@@ -8,8 +8,12 @@ import (
 	"testing"
 
 	"github.com/hornc-greedy/cjx-sandbox/internal/config"
+	"github.com/hornc-greedy/cjx-sandbox/internal/credential"
 	"github.com/hornc-greedy/cjx-sandbox/internal/engine"
 	"github.com/hornc-greedy/cjx-sandbox/internal/engine/enginetest"
+	"github.com/hornc-greedy/cjx-sandbox/internal/firewall"
+
+	"github.com/zalando/go-keyring"
 )
 
 func TestAllowlistFor(t *testing.T) {
@@ -28,7 +32,7 @@ func TestHostEnv(t *testing.T) {
 	t.Setenv("CJXTEST_BAR_OK", "ok")
 	t.Setenv("CJXTEST_BAZ_NO", "no")
 
-	got := hostEnv(a)
+	got := hostEnv(a, config.Mode{})
 	if !slices.Contains(got, "CJXTEST_FOO_KEEP=1") || !slices.Contains(got, "CJXTEST_BAR_OK=ok") {
 		t.Errorf("hostEnv misses a prefixed variable: %v", got)
 	}
@@ -355,6 +359,17 @@ allow_hosts = ["api.example.com"]
   [[agent.mode]]
   name = "Subscription"
   volume = "fixture-subscription"
+
+  [[agent.mode]]
+  name = "Token"
+  volume = "fixture-token"
+
+    [[agent.mode.credential]]
+    name = "fixture-token"
+    env = "FIXTURE_TOKEN"
+    hosts = ["api.example.com"]
+    header = "Authorization"
+    format = "Bearer %s"
 `
 	if err := os.WriteFile(config.Path(config.LocalAgentsFile), []byte(local), 0o600); err != nil {
 		t.Fatal(err)
@@ -439,6 +454,71 @@ func TestRunAgentWithoutFirewallStillUsesSquid(t *testing.T) {
 	if !c.Got("network create cjx-net-") {
 		t.Errorf("an open run sealed its network or made none: %v", calls)
 	}
+}
+
+// A credential mode hands the agent a placeholder and the CA, and the stored
+// value never reaches a command line.
+func TestRunAgentHandsTheAgentAPlaceholder(t *testing.T) {
+	runFixture(t)
+	keyring.MockInit()
+	selectFixtureMode(t, "Token")
+	if _, err := credential.Set("fixture-token", "sk-secret"); err != nil {
+		t.Fatal(err)
+	}
+	c := enginetest.Fake(t, "image inspect --format=>sha256:1"+
+		";logs=>Accepting SSL bumped HTTP Socket connections at conn13"+
+		";network inspect=>10.89.0.0/24"+
+		";inspect --format=>10.89.0.7")
+	if err := runAgent(t.Context(), mustEngine(t), "", runOpts{}); err != nil {
+		t.Fatal(err)
+	}
+	calls := c.All()
+	for _, call := range calls {
+		if strings.Contains(call, "sk-secret") {
+			t.Errorf("the stored value reached a command line: %s", call)
+		}
+	}
+	sandbox := calls[slices.IndexFunc(calls, func(s string) bool {
+		return strings.HasPrefix(s, "run --rm")
+	})]
+	for _, want := range []string{
+		"-e FIXTURE_TOKEN=" + config.CredentialPlaceholder,
+		firewall.CACertPath() + ":/tmp/cjx-ca.pem:ro",
+		"-e NODE_EXTRA_CA_CERTS=/tmp/cjx-ca.pem",
+	} {
+		if !strings.Contains(sandbox, want) {
+			t.Errorf("missing %q in %s", want, sandbox)
+		}
+	}
+}
+
+// Without a terminal to ask on, a missing credential stops the run before
+// anything is built.
+func TestRunAgentStopsOnAMissingCredential(t *testing.T) {
+	runFixture(t)
+	keyring.MockInit()
+	selectFixtureMode(t, "Token")
+	c := enginetest.Fake(t, "")
+	err := runAgent(t.Context(), mustEngine(t), "", runOpts{})
+	if err == nil || !strings.Contains(err.Error(), "fixture-token") {
+		t.Fatalf("runAgent = %v, want the missing credential named", err)
+	}
+	if len(c.All()) > 0 {
+		t.Errorf("the engine was asked for something anyway: %v", c.All())
+	}
+}
+
+func selectFixtureMode(t *testing.T, mode string) {
+	t.Helper()
+	agents, err := config.LoadAgents()
+	if err != nil {
+		t.Fatal(err)
+	}
+	a, m, ok := config.FindSelection(agents, config.Selection{Agent: "fixture", Mode: mode})
+	if !ok {
+		t.Fatalf("no fixture mode %q", mode)
+	}
+	config.SaveSelection(a, m)
 }
 
 // Switching engines must not cost the login: the home volume is carried over
