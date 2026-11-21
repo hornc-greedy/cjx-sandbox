@@ -156,7 +156,7 @@ installed, and cjx remembers the choice for later runs. Redirected or in CI,
 | `cjx update` | To pull newer base/firewall images and `--no-cache` rebuild every per-agent image you have built. |
 | `cjx prune` | Remove per-agent images no agent maps to any more, then offer to remove home volumes nothing maps to either. |
 | `cjx status` | Show whether base/firewall/per-agent images exist, list home-volumes and running sessions. |
-| `cjx config` | Interactive menu for the allowlist and MCP servers, plus a view of the configuration cjx would load. |
+| `cjx config` | Interactive menu for the allowlist, MCP servers and stored credentials, plus a view of the configuration cjx would load. |
 | `cjx migrate --to <engine>` | Copy home volumes into the other engine so you keep your login when you switch; asks which ones. |
 | `cjx export [volume]` | Write one agent home volume to a `.tar.gz` archive; with no argument it asks which volume. |
 | `cjx import [archive]` | Restore a home volume from such an archive, asking first when the volume is already there. |

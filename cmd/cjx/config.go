@@ -37,9 +37,11 @@ func configMenu() error {
 		if err != nil {
 			return err
 		}
+		creds := modeCredentials(agents)
 		idx, err := ui.Pick("Configuration - "+config.Path(), []string{
 			fmt.Sprintf("Allowlist (%d)", len(hosts)),
 			fmt.Sprintf("MCP servers (%d)", len(servers)),
+			fmt.Sprintf("Credentials (%d)", len(creds)),
 			"Show configuration",
 			"Quit",
 		})
@@ -52,8 +54,10 @@ func configMenu() error {
 		case 1:
 			err = mcpMenu(servers)
 		case 2:
-			err = ui.Note("Configuration", configSummary(agents, hosts, servers))
+			err = credentialsMenu(creds)
 		case 3:
+			err = ui.Note("Configuration", configSummary(agents, hosts, servers))
+		case 4:
 			return nil
 		}
 		// Leaving a submenu returns to this one; only a real failure ends the command.

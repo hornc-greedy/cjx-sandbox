@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/hornc-greedy/cjx-sandbox/internal/config"
@@ -51,4 +52,57 @@ func askCredential(c config.Credential) (string, error) {
 	}
 	fmt.Printf("Stored %s in %s\n", c.Name, where)
 	return v, nil
+}
+
+// modeCredentials is every credential some mode names, once each, in order.
+func modeCredentials(agents []config.Agent) []config.Credential {
+	var out []config.Credential
+	for _, a := range agents {
+		for _, m := range a.Modes {
+			for _, c := range m.Credentials {
+				if !slices.ContainsFunc(out, func(o config.Credential) bool { return o.Name == c.Name }) {
+					out = append(out, c)
+				}
+			}
+		}
+	}
+	return out
+}
+
+func credentialsMenu(creds []config.Credential) error {
+	labels := make([]string, 0, len(creds))
+	for _, c := range creds {
+		state := "not stored"
+		if _, ok, err := credential.Get(c.Name); err != nil {
+			return err
+		} else if ok {
+			state = "stored"
+		}
+		labels = append(labels, fmt.Sprintf("%s (%s) - %s", c.Name, state,
+			strings.Join(c.Hosts, ", ")))
+	}
+	idx, err := ui.Pick("Credentials", labels)
+	if err != nil {
+		return err
+	}
+	c := creds[idx]
+	act, err := ui.Pick(c.Name, []string{"Enter a new value", "Remove", "Back"})
+	if err != nil {
+		return err
+	}
+	switch act {
+	case 0:
+		_, err = askCredential(c)
+		return err
+	case 1:
+		ok, err := ui.Confirm("Remove " + c.Name + "?")
+		if err != nil || !ok {
+			return err
+		}
+		if err := credential.Delete(c.Name); err != nil {
+			return err
+		}
+		fmt.Printf("Removed %s\n", c.Name)
+	}
+	return nil
 }

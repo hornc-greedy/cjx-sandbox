@@ -9,6 +9,19 @@ import (
 	"github.com/zalando/go-keyring"
 )
 
+// Two modes may share one credential. The menu and uninstall list it once.
+func TestModeCredentials(t *testing.T) {
+	tok := config.Credential{Name: "tok"}
+	agents := []config.Agent{
+		{Modes: []config.Mode{{Credentials: []config.Credential{tok}}, {}}},
+		{Modes: []config.Mode{{Credentials: []config.Credential{tok, {Name: "key"}}}}},
+	}
+	got := modeCredentials(agents)
+	if len(got) != 2 || got[0].Name != "tok" || got[1].Name != "key" {
+		t.Errorf("modeCredentials = %+v", got)
+	}
+}
+
 func TestModeSecretsReadsTheStore(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 	keyring.MockInit()

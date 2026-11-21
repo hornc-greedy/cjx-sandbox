@@ -83,8 +83,9 @@ name = "claude"
 
 cjx asks for the value the first time a mode needs it and keeps it in the system
 keyring, or in `~/.config/cjx/credentials/<name>` with mode 0600 where no keyring
-answers. A value holds no spaces, quotes, backslashes, percent signs or control
-characters. Squid adds it only to requests inside TLS, never to plain HTTP. `hosts` names each host exactly, because
+answers. `cjx config` enters a new value or removes it. A value holds no spaces,
+quotes, backslashes, percent signs or control characters. Squid adds it only to
+requests inside TLS, never to plain HTTP. `hosts` names each host exactly, because
 a `*.` wildcard could cover a subdomain someone else runs, and that host would
 receive the secret. Programs on Node.js trust the CA through
 `NODE_EXTRA_CA_CERTS`. curl, git, Python and Go read `SSL_CERT_FILE`,
