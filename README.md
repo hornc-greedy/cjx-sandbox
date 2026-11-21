@@ -37,6 +37,7 @@ $ cjx
 ┃   [x] --rw           Mount the project directory read-write (default: read-only)
 ┃   [ ] --select       Re-prompt for agent and mode, ignoring the saved selection
 ┃   [ ] --shell        Start an interactive bash shell instead of the agent
+┃   [ ] --vm           Run the agent in a microVM with its own kernel (podman with crun-krun)
 
 Starting agent...
 ```
@@ -52,7 +53,7 @@ LLM-driven agents read your prompt, your repo, and the web - and then act on wha
 - **`.env` and `secrets/` denied at the Claude layer.** The cjx-base image ships a Claude Code managed-settings policy (`/etc/claude-code/managed-settings.json`) that blocks reads of `.env`, `.env.*` and `secrets/**`, so credentials don't leak into the agent's context even when project read access is granted. The policy is Claude Code's own - codex has no read-deny to set, so it reads what the mount gives it.
 - **Agents and modes are built in.** Your own go into `~/.config/cjx/agents.local.toml`.
 
-It's a *practical* boundary, not a defence against a kernel exploit.
+As a container it's a *practical* boundary, not a defence against a kernel exploit. `--vm` gives the agent a kernel of its own in a [microVM](#microvm).
 
 ## Get started
 
@@ -158,6 +159,7 @@ That's it for getting started.
 | `--rw` | Mount your project read-write so the agent can edit files |
 | `--shell` | Drop into bash inside the sandbox (handy to inspect the home volume) |
 | `--no-firewall` | Disable the network sandbox; cjx asks you to confirm first |
+| `--vm` | Run the agent in a microVM with a kernel of its own; needs Podman with `crun-krun`, see [MicroVM](#microvm) |
 | `--select` | Re-prompt for agent and mode instead of reusing your last selection |
 | `--add-dir PATH` | Mount an extra host directory into the sandbox at the same path (repeatable), read-only unless `--rw` is set. For Claude it is also passed through as `--add-dir` so the agent works with it |
 
@@ -244,6 +246,24 @@ importing, since the agent has that volume mounted.
 
 [CONTRIBUTING.md](CONTRIBUTING.md#editing-a-home-archive) shows how to change an
 archive by hand before importing it.
+
+### MicroVM
+
+`cjx run --vm` starts the agent in a [libkrun](https://github.com/containers/libkrun)
+microVM instead of a plain container. The agent then runs on a kernel of its own,
+separate from the host's, and keeps its sandbox inside the VM. It still runs as
+`agent` on a read-only root. The VM takes the agent's memory limit as its RAM
+and, from crun 1.27 on, its CPU limit as vCPUs. Squid stays an ordinary
+container. cjx supports this only with Podman, through crun and the `crun-krun`
+package, and refuses `--vm` under Docker. The VM has a network and a loopback of
+its own, so tests and dev servers that pick a free port work as in a container.
+
+- **Fedora Workstation:** `sudo dnf install crun-krun`
+- **Fedora Silverblue / Kinoite:** `rpm-ostree install crun-krun`, then reboot
+- **macOS:** needs an M3 or newer with macOS 15, since the microVM runs inside
+  the Podman machine. Install the package into the machine with
+  `podman machine ssh sudo rpm-ostree install crun-krun`, then
+  `podman machine stop && podman machine start`
 
 ## Customize
 

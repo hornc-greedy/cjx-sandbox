@@ -142,6 +142,9 @@ func buildRunArgs(e *engine.Engine, r sandboxRun) []string {
 	}
 	args = append(args, e.IdentityArgs()...)
 	args = append(args, e.SecurityArgs()...)
+	if r.vm {
+		args = append(args, e.VMArgs(limits.CPUs)...)
+	}
 	if a.NeedsUserns {
 		args = append(args, e.UserNamespaceArgs()...)
 	}

@@ -43,6 +43,8 @@ func runCmd() *cobra.Command {
 		"Start an interactive bash shell instead of the agent")
 	cmd.Flags().BoolVar(&opts.noFirewall, "no-firewall", false,
 		"Bypass the firewall and allow unrestricted network access")
+	cmd.Flags().BoolVar(&opts.vm, "vm", false,
+		"Run the agent in a microVM with its own kernel (podman with crun-krun)")
 	cmd.Flags().BoolVar(&opts.selectMenu, "select", false,
 		"Re-prompt for agent and mode, ignoring the saved selection")
 	cmd.Flags().StringArrayVar(&opts.addDirs, "add-dir", nil,
@@ -56,11 +58,15 @@ type runOpts struct {
 	rw         bool
 	shell      bool
 	noFirewall bool
+	vm         bool
 	selectMenu bool
 	addDirs    []string // extra host dirs, mounted at the same absolute path
 }
 
 func runAgent(ctx context.Context, e *engine.Engine, arg string, opts runOpts) error {
+	if opts.vm && !e.SupportsVM() {
+		return fmt.Errorf("--vm needs podman, not %s", e.Name())
+	}
 	if opts.noFirewall {
 		if err := confirmNoFirewall(); err != nil {
 			return err

@@ -57,6 +57,16 @@ func TestSecurityArgs(t *testing.T) {
 	}
 }
 
+// cjx hands a microVM to Podman's crun only.
+func TestSupportsVMOnlyUnderPodman(t *testing.T) {
+	if !podman().SupportsVM() {
+		t.Error("podman does not support a VM")
+	}
+	if docker().SupportsVM() {
+		t.Error("docker supports a VM")
+	}
+}
+
 func TestNetworkCreateArgs(t *testing.T) {
 	got := podman().NetworkCreateArgs("cjx-net-x")
 	if !slices.Contains(got, "--internal") {

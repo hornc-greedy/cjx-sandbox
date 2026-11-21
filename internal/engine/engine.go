@@ -38,6 +38,7 @@ type Engine struct {
 
 	hostUIDInContainer  bool // container processes carry the host uid unchanged
 	attachesAllNetworks bool // takes every --network on the run line, not one
+	krun                bool // crun can start a container in a libkrun microVM
 	machineBacked       bool // runs containers in a VM whose clock can drift
 	selinuxLabel        bool // relabels bind mounts, so they need a :z/:Z suffix
 	injectsProxyEnv     bool // reads proxy variables from its own config, so cjx must
@@ -63,6 +64,7 @@ func podman() *Engine {
 		// --http-proxy=false stops podman injecting its machine config into builds.
 		buildFlags:          []string{"--format", "docker", "--http-proxy=false"},
 		attachesAllNetworks: true,
+		krun:                true,
 		machineBacked:       true,
 		selinuxLabel:        true,
 	}
@@ -128,6 +130,26 @@ func (e *Engine) IdentityArgs() []string { return e.identity }
 // codex wraps every command it runs in a bubblewrap sandbox, which needs one.
 // Rootless Podman containers already have theirs, so they get no flags.
 func (e *Engine) UserNamespaceArgs() []string { return e.userNamespace }
+
+// SupportsVM reports whether cjx can start a container in a microVM here.
+func (e *Engine) SupportsVM() bool { return e.krun }
+
+// VMArgs hand the container to libkrun, a microVM with a kernel of its own and
+// cpus vCPUs. crun sizes its memory from --memory. passt gives the VM a network
+// interface and a loopback of its own. libkrun would otherwise relay the guest's
+// sockets to the container's network, where a listener on port 0 cannot be
+// reached.
+//
+// The runtime krun is crun with its libkrun handler always on, so a host
+// without libkrun fails the run. The annotation run.oci.handler would let a
+// runtime without that handler start a plain container instead.
+func (e *Engine) VMArgs(cpus int) []string {
+	return []string{
+		"--runtime=krun",
+		"--annotation", "krun.cpus=" + strconv.Itoa(cpus),
+		"--annotation", "krun.use_passt=1",
+	}
+}
 
 // BindMount returns the -v value for a host path only this container uses. mode
 // is "ro" or "rw".

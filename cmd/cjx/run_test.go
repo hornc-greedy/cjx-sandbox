@@ -152,6 +152,26 @@ func TestBuildRunArgs(t *testing.T) {
 		}
 	})
 
+	t.Run("vm hands the agent to krun", func(t *testing.T) {
+		args := strings.Join(buildRunArgs(eng, sandboxRun{
+			runOpts: runOpts{vm: true}, Agent: a, Mode: m, Workdir: "/tmp/cwd",
+		}), " ")
+		for _, want := range []string{
+			"--runtime=krun", "--annotation krun.cpus=2",
+			"--annotation krun.use_passt=1",
+		} {
+			if !strings.Contains(args, want) {
+				t.Errorf("missing %q in %s", want, args)
+			}
+		}
+	})
+	t.Run("default runs without a VM", func(t *testing.T) {
+		args := buildRunArgs(eng, sandboxRun{Agent: a, Mode: m, Workdir: "/tmp/cwd"})
+		if slices.Contains(args, "--runtime=krun") || slices.Contains(args, "--annotation") {
+			t.Errorf("a run without --vm goes to krun: %v", args)
+		}
+	})
+
 	t.Run("mode resource limits override agent and defaults", func(t *testing.T) {
 		agent := config.Agent{Name: "test", Binary: "/bin/test", CPUs: 4, Memory: "8g"}
 		mode := config.Mode{Memory: "16g", PIDs: 1024}
@@ -463,6 +483,23 @@ func TestRunAgentStopsBeforeTouchingTheEngine(t *testing.T) {
 	}
 	if len(c.All()) > 0 {
 		t.Errorf("the engine was asked for something anyway: %v", c.All())
+	}
+}
+
+func TestRunAgentRefusesVMUnderDocker(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	c := enginetest.Fake(t, "info --format=>name=seccomp,profile=builtin")
+	e, err := engine.Detect(t.Context(), engine.Docker)
+	if err != nil {
+		t.Fatal(err)
+	}
+	before := len(c.All())
+	err = runAgent(t.Context(), e, "", runOpts{vm: true})
+	if err == nil || !strings.Contains(err.Error(), "--vm") {
+		t.Fatalf("runAgent = %v, want --vm refused", err)
+	}
+	if after := c.All(); len(after) > before {
+		t.Errorf("the engine was asked for something anyway: %v", after[before:])
 	}
 }
 
