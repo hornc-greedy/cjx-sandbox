@@ -55,6 +55,7 @@ internal/config/    paths, built-in and local agents, allowlist, remembered sele
 internal/engine/    the container runtime cjx drives
 internal/image/     the four image layers and their drift hashes
 internal/firewall/  per-session Squid, network, allowlist file
+internal/credential/ stored credentials, in the system keyring or a file
 internal/ui/        terminal output and prompts
 container/          container.go (//go:embed), Containerfile, entrypoint.sh, managed-settings.json, default-agents.toml, firewall/{Containerfile,entrypoint.sh,squid.conf}
 examples/           Drop-in user-config samples (mcp-server/Containerfile + mcp.json)
