@@ -81,7 +81,7 @@ name = "claude"
     format = "%s"                  # header value, %s stands for the secret
 ```
 
-cjx keeps the value in the system
+cjx asks for the value the first time a mode needs it and keeps it in the system
 keyring, or in `~/.config/cjx/credentials/<name>` with mode 0600 where no keyring
 answers. A value holds no spaces, quotes, backslashes, percent signs or control
 characters. Squid adds it only to requests inside TLS, never to plain HTTP. `hosts` names each host exactly, because

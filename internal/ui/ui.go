@@ -182,6 +182,16 @@ func Ask(title, placeholder string, validate func(string) error) (string, error)
 	return value, err
 }
 
+// AskSecret is Ask for a value nobody looking at the screen should read: the
+// input shows as dots.
+func AskSecret(title, description string, validate func(string) error) (string, error) {
+	var value string
+	input := huh.NewInput().Title(title).Description(description).
+		EchoMode(huh.EchoModePassword).Value(&value).Validate(validate)
+	err := runFormWith(askKeys(), input)
+	return value, err
+}
+
 // NonEmpty builds a validator for Ask that names what is missing.
 func NonEmpty(what string) func(string) error {
 	return func(s string) error {

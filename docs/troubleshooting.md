@@ -1,5 +1,9 @@
 # Troubleshooting
 
+**`credential <name> is not stored yet`.** A mode with a
+[credential](customize.md#add-a-credential) needs its value, and cjx can only ask
+for it on a terminal. Run `cjx run` once in an interactive shell.
+
 **`cjx run` fails with Squid log output.** Squid rejected something in your allowlist. The last 50 lines of its log are shown - fix the listed line in `~/.config/cjx/agents.local.toml` or `~/.config/cjx/allowlist` and run `cjx run` again.
 
 **`Error: no podman machine is running`.** macOS only. The Podman VM is stopped; start it with `podman machine start`. cjx checks this before it touches anything else, so you get this line instead of a raw podman error further in. A macOS setup with no local machine at all - a remote `CONTAINER_HOST`, for instance - is left alone.

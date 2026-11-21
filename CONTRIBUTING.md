@@ -114,7 +114,8 @@ When the env vars are set but unreachable (e.g. a `.zshrc` entry while working f
 A mode's `[[agent.mode.credential]]` blocks become `firewall.Secret`s, each the
 definition plus the value `credential.Get` reads from the system keyring
 (`github.com/zalando/go-keyring`, service `cjx`) or from
-`~/.config/cjx/credentials/<name>`.
+`~/.config/cjx/credentials/<name>`. A value that is not stored yet is asked for
+before any image builds.
 
 With at least one secret, the session's `squid.conf` opens its port with
 `ssl-bump`. A tunnel whose CONNECT target is not a credential host is spliced
