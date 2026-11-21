@@ -1,6 +1,8 @@
 package firewall
 
 import (
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -62,6 +64,35 @@ func TestStartReportsAnExitedFirewall(t *testing.T) {
 	}
 	if !strings.Contains(err.Error(), "bad allowlist") {
 		t.Errorf("the log is missing from the error: %v", err)
+	}
+}
+
+// An open policy gives the session a network of its own with a route out, so
+// the agent reaches the internet directly and Squid still serves it alone.
+func TestStartOpen(t *testing.T) {
+	t.Setenv("XDG_CACHE_HOME", t.TempDir())
+	t.Setenv("HOME", t.TempDir())
+	c := enginetest.Fake(t, "network create=>ok"+
+		";network inspect=>10.89.3.0/24 fd00::/64"+
+		";run -d=>ok"+
+		";logs=>Accepting HTTP Socket connections at conn13"+
+		";inspect --format=>10.89.3.2")
+	a, m := config.Agent{Name: "claude"}, config.Mode{Name: "sub"}
+	s, err := Start(t.Context(), podmanEngine(t), a, m, Policy{Open: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer Stop(s)
+
+	if !c.Got("network create cjx-net-") {
+		t.Errorf("open session network is sealed or missing: %v", c.All())
+	}
+	conf, err := os.ReadFile(filepath.Join(s.dir, "squid.conf"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(conf), "acl session src 10.89.3.0/24 fd00::/64\n") {
+		t.Errorf("Squid serves more than the session network:\n%s", conf)
 	}
 }
 

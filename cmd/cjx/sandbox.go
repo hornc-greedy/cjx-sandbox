@@ -115,8 +115,8 @@ type sandboxRun struct {
 	Mode     config.Mode
 	Workdir  string // host directory mounted at /workspace
 	MCPPath  string // host mcp.json, empty when the agent has none
-	Network  string // session network, empty without a firewall
-	ProxyURL string // proxy the container must use, empty for direct
+	Network  string // network the session's Squid is reachable on
+	ProxyURL string // that Squid
 }
 
 func buildRunArgs(e *engine.Engine, r sandboxRun) []string {
@@ -158,9 +158,7 @@ func buildRunArgs(e *engine.Engine, r sandboxRun) []string {
 	for _, d := range r.addDirs {
 		args = append(args, "-v", e.SharedBindMount(d, d, mountMode))
 	}
-	if r.Network != "" {
-		args = append(args, "--network", r.Network)
-	}
+	args = append(args, "--network", r.Network)
 	args = append(args, e.ProxyArgs(r.ProxyURL)...)
 	for _, kv := range append(terminalEnv(), hostEnv(a)...) {
 		args = append(args, "-e", kv)

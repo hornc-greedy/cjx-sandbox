@@ -35,7 +35,7 @@ $ cjx
 ┃ run options
 ┃ space answers the line under the cursor · enter runs run
 ┃ > [ ] --add-dir      Mount an extra host directory into the sandbox at the same path (repeatable)
-┃   [ ] --no-firewall  Bypass the firewall and allow unrestricted network access
+┃   [ ] --no-firewall  Drop the allowlist and allow unrestricted network access
 ┃   [x] --rw           Mount the project directory read-write (default: read-only)
 ┃   [ ] --select       Re-prompt for agent and mode, ignoring the saved selection
 ┃   [ ] --shell        Start an interactive bash shell instead of the agent
@@ -134,7 +134,7 @@ the sandbox. [Signing in](docs/sign-in.md) walks through both.
 |---|---|
 | `--rw` | Mount your project read-write so the agent can edit files |
 | `--shell` | Drop into bash inside the sandbox (handy to inspect the home volume) |
-| `--no-firewall` | Disable the network sandbox; cjx asks you to confirm first |
+| `--no-firewall` | Drop the allowlist: the agent reaches any host; cjx asks you to confirm first |
 | `--vm` | Run the agent in a microVM with a kernel of its own; needs Podman with `crun-krun`, see [MicroVM](docs/engines.md#microvm) |
 | `--select` | Re-prompt for agent and mode instead of reusing your last selection |
 | `--add-dir PATH` | Mount an extra host directory into the sandbox at the same path (repeatable), read-only unless `--rw` is set. For Claude it is also passed through as `--add-dir` so the agent works with it |

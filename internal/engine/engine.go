@@ -42,8 +42,6 @@ type Engine struct {
 	krun                bool // crun can start a container in a libkrun microVM
 	machineBacked       bool // runs containers in a VM whose clock can drift
 	selinuxLabel        bool // relabels bind mounts, so they need a :z/:Z suffix
-	injectsProxyEnv     bool // reads proxy variables from its own config, so cjx must
-	// set them on every run even when there is no proxy
 }
 
 func podman() *Engine {
@@ -80,14 +78,13 @@ func docker() *Engine {
 		installURL: "https://docs.docker.com/engine/install/",
 		// Docker has no --replace, no rm timeout, no build format switch and no
 		// --http-proxy; the empty slices are what those absences look like here.
-		defaultNetwork:  "bridge",
-		imageIDTmpl:     "{{.ID}}",
-		subnetTmpl:      "{{range .IPAM.Config}}{{.Subnet}} {{end}}",
-		noNewPrivs:      "no-new-privileges:true",
-		pullNewer:       "--pull",
-		existsVerb:      "inspect",
-		networkFlags:    []string{"--internal"},
-		injectsProxyEnv: true,
+		defaultNetwork: "bridge",
+		imageIDTmpl:    "{{.ID}}",
+		subnetTmpl:     "{{range .IPAM.Config}}{{.Subnet}} {{end}}",
+		noNewPrivs:     "no-new-privileges:true",
+		pullNewer:      "--pull",
+		existsVerb:     "inspect",
+		networkFlags:   []string{"--internal"},
 		// A rootful daemon runs the container process under the uid it is given,
 		// so the host uid reaches the container as itself.
 		hostUIDInContainer: true,
@@ -175,10 +172,13 @@ func (e *Engine) bindMount(hostPath, containerPath, mode, label string) string {
 	return hostPath + ":" + containerPath + ":" + opts
 }
 
-// NetworkCreateArgs creates the session network: no route off the host, and as
-// little name resolution as the runtime lets cjx take away.
-func (e *Engine) NetworkCreateArgs(name string) []string {
-	args := append([]string{"network", "create"}, e.networkFlags...)
+// NetworkCreateArgs creates a session network. A sealed one has no route off the
+// host and as little name resolution as the runtime lets cjx take away.
+func (e *Engine) NetworkCreateArgs(name string, sealed bool) []string {
+	args := []string{"network", "create"}
+	if sealed {
+		args = append(args, e.networkFlags...)
+	}
 	return append(args, name)
 }
 
@@ -200,15 +200,11 @@ func (e *Engine) NetworkSubnets(ctx context.Context, name string) ([]string, err
 // sets them itself, to the session's Squid.
 func (e *Engine) NoProxyInjectArgs() []string { return e.noProxyInject }
 
-// ProxyArgs point the container at url. A runtime that has no switch against
-// injecting its own values gets the variables set even when url is empty,
-// because an unset variable is exactly what it would fill in.
+// ProxyArgs point the container at url. Set explicitly, they also win over the
+// values Docker would take from ~/.docker/config.json.
 func (e *Engine) ProxyArgs(url string) []string {
-	if url == "" && !e.injectsProxyEnv {
-		return nil
-	}
-	// NO_PROXY stays minimal on purpose: the sandbox has no route but Squid,
-	// so nothing beyond localhost may bypass it.
+	// NO_PROXY stays minimal on purpose: everything beyond localhost goes
+	// through Squid.
 	return []string{
 		"-e", "HTTP_PROXY=" + url,
 		"-e", "HTTPS_PROXY=" + url,

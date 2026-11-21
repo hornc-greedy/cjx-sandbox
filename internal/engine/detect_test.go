@@ -94,16 +94,7 @@ func TestBuildArgsAlwaysNameTheContainerfile(t *testing.T) {
 	}
 }
 
-// Docker reads proxy variables from ~/.docker/config.json and has no switch
-// against it, so cjx has to overwrite them even when there is no proxy.
 func TestProxyArgs(t *testing.T) {
-	if got := podman().ProxyArgs(""); got != nil {
-		t.Errorf("podman without a proxy should set nothing, got %v", got)
-	}
-	got := docker().ProxyArgs("")
-	if !slices.Contains(got, "HTTP_PROXY=") || !slices.Contains(got, "HTTPS_PROXY=") {
-		t.Errorf("docker without a proxy must blank the variables, got %v", got)
-	}
 	for _, e := range []*Engine{podman(), docker()} {
 		got := e.ProxyArgs("http://10.0.0.2:8080")
 		if !slices.Contains(got, "HTTP_PROXY=http://10.0.0.2:8080") {

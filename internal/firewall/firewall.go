@@ -57,7 +57,9 @@ func sessionDir(e *engine.Engine, a config.Agent, m config.Mode, pid int) string
 	return filepath.Join(config.CacheDir(), "firewall", sessionKey(e, a, m, pid))
 }
 
-// Start provisions the private network and the Squid container for one run.
+// Start provisions the session network and the Squid container for one run.
+// The agent shares the network with Squid and nothing else. Under a closed
+// policy it has no other way out.
 func Start(
 	ctx context.Context, e *engine.Engine, a config.Agent, m config.Mode, p Policy,
 ) (*Session, error) {
@@ -87,7 +89,7 @@ func Start(
 	}
 
 	// Engines echo the network they just made; that is plumbing, not output.
-	if _, err := e.Output(ctx, e.NetworkCreateArgs(s.network)...); err != nil {
+	if _, err := e.Output(ctx, e.NetworkCreateArgs(s.network, !p.Open)...); err != nil {
 		s.cleanup()
 		return nil, err
 	}
@@ -121,14 +123,9 @@ func Start(
 	return s, nil
 }
 
-// Stop tears the session down. Idempotent, and independent of the run context so
-// a cancelled run still cleans up.
-func Stop(s *Session) {
-	if s == nil {
-		return
-	}
-	s.cleanup()
-}
+// Stop tears the session down, independent of the run context so a cancelled
+// run still cleans up.
+func Stop(s *Session) { s.cleanup() }
 
 // Best-effort: a failure here must not mask the run's own error.
 func (s *Session) cleanup() {
@@ -254,8 +251,8 @@ func startFirewallContainer(ctx context.Context, s *Session) error {
 	args = append(args, s.eng.SecurityArgs()...)
 	args = append(args, s.eng.NoProxyInjectArgs()...)
 	args = append(args, image.Firewall)
-	// The outbound network so Squid reaches the upstream, the session-private one
-	// so the agent talks to this Squid and to nothing else.
+	// The outbound network so Squid reaches the upstream, the session's own so
+	// the agent talks to this Squid.
 	networks := []string{s.eng.DefaultNetwork(), s.network}
 	if err := s.eng.RunDetached(ctx, s.container, networks, args); err != nil {
 		return err
@@ -279,5 +276,5 @@ func startFirewallContainer(ctx context.Context, s *Session) error {
 // ProxyURL is the address the agent container must send its traffic to.
 func (s *Session) ProxyURL() string { return s.proxyURL }
 
-// Network is the private network the agent container joins to reach the proxy.
+// Network is the network the agent container joins to reach the proxy.
 func (s *Session) Network() string { return s.network }

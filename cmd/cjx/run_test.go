@@ -64,42 +64,19 @@ func TestBuildRunArgs(t *testing.T) {
 		sessProxy = "http://10.99.99.99:8080"
 	)
 
-	// wantProxy is the URL the explicit -e proxy vars must match, or "" if none
-	// are expected. podman's own proxy injection is always off; cjx sets the vars.
-	checkProxy := func(t *testing.T, args []string, wantProxy string) {
-		t.Helper()
-		if !slices.Contains(args, "--http-proxy=false") {
-			t.Errorf("missing --http-proxy=false: %v", args)
-		}
-		for i, arg := range args {
-			if arg != "-e" || i+1 >= len(args) {
-				continue
-			}
-			kv := args[i+1]
-			if !strings.HasPrefix(kv, "HTTP_PROXY=") && !strings.HasPrefix(kv, "HTTPS_PROXY=") {
-				continue
-			}
-			if wantProxy == "" {
-				t.Errorf("unexpected explicit proxy var: %q", kv)
-			} else if !strings.Contains(kv, wantProxy) {
-				t.Errorf("proxy var %q does not contain %q", kv, wantProxy)
-			}
-		}
-	}
-
-	// Firewall: proxy points at Squid.
+	// podman's own proxy injection is always off, and cjx points the vars at Squid.
 	t.Run("firewall points proxy at Squid", func(t *testing.T) {
 		args := buildRunArgs(eng, sandboxRun{
 			Agent: a, Mode: m, Workdir: "/tmp/cwd", Network: network, ProxyURL: sessProxy,
 		})
-		checkProxy(t, args, sessProxy)
-	})
-	// Without a firewall there is no Squid, so the sandbox goes direct.
-	t.Run("no-firewall stays direct without a proxy", func(t *testing.T) {
-		args := buildRunArgs(eng, sandboxRun{
-			runOpts: runOpts{noFirewall: true}, Agent: a, Mode: m, Workdir: "/tmp/cwd",
-		})
-		checkProxy(t, args, "")
+		if !slices.Contains(args, "--http-proxy=false") {
+			t.Errorf("missing --http-proxy=false: %v", args)
+		}
+		for _, want := range []string{"HTTP_PROXY=" + sessProxy, "HTTPS_PROXY=" + sessProxy} {
+			if !slices.Contains(args, want) {
+				t.Errorf("missing %q in %v", want, args)
+			}
+		}
 	})
 	t.Run("rw mounts read-write", func(t *testing.T) {
 		args := buildRunArgs(eng, sandboxRun{
@@ -405,7 +382,7 @@ func TestRunAgentStartsTheSandboxBehindTheFirewall(t *testing.T) {
 	// The digest reply is the same for the image ID and for the drift-hash
 	// label, so the hash never matches and the build path runs too.
 	c := enginetest.Fake(t, "image inspect --format=>sha256:1"+
-		";logs=>Accepting HTTP connections"+
+		";logs=>Accepting HTTP Socket connections at conn13"+
 		";network inspect=>10.89.0.0/24"+
 		";inspect --format=>10.89.0.7")
 
@@ -435,6 +412,35 @@ func TestRunAgentStartsTheSandboxBehindTheFirewall(t *testing.T) {
 	}
 }
 
+// --no-firewall keeps Squid, so credentials still work, but drops the
+// allowlist and gives the session network a route out.
+func TestRunAgentWithoutFirewallStillUsesSquid(t *testing.T) {
+	runFixture(t)
+	c := enginetest.Fake(t, "image inspect --format=>sha256:1"+
+		";logs=>Accepting HTTP Socket connections at conn13"+
+		";network inspect=>10.89.0.0/24"+
+		";inspect --format=>10.88.0.9")
+	opts := runOpts{noFirewall: true}
+	if err := runAgent(t.Context(), mustEngine(t), "", opts); err == nil {
+		t.Fatal("ran without the confirmation a terminal would ask for")
+	}
+	// The confirmation needs a terminal. Past it, the run looks like this.
+	if err := runSandbox(t.Context(), mustEngine(t), "", opts); err != nil {
+		t.Fatal(err)
+	}
+	calls := c.All()
+	sandbox := calls[slices.IndexFunc(calls, func(s string) bool {
+		return strings.HasPrefix(s, "run --rm")
+	})]
+	if !strings.Contains(sandbox, "--network cjx-net-") ||
+		!strings.Contains(sandbox, "-e HTTPS_PROXY=http://10.88.0.9:8080") {
+		t.Errorf("sandbox not on the session network behind Squid: %s", sandbox)
+	}
+	if !c.Got("network create cjx-net-") {
+		t.Errorf("an open run sealed its network or made none: %v", calls)
+	}
+}
+
 // Switching engines must not cost the login: the home volume is carried over
 // from the other engine before the agent starts.
 func TestRunAgentCarriesTheHomeOver(t *testing.T) {
@@ -445,7 +451,7 @@ func TestRunAgentCarriesTheHomeOver(t *testing.T) {
 		";docker volume inspect=>"+
 		";podman volume exists=>ok"+
 		";image inspect --format=>sha256:1"+
-		";logs=>Accepting HTTP connections"+
+		";logs=>Accepting HTTP Socket connections at conn13"+
 		";network inspect=>10.89.0.0/24"+
 		";inspect --format=>10.89.0.7")
 	e, err := engine.Detect(t.Context(), engine.Docker)
@@ -532,27 +538,6 @@ func mustEngine(t *testing.T) *engine.Engine {
 		t.Fatalf("Detect(%q): %v", engine.Podman, err)
 	}
 	return e
-}
-
-// Docker reads proxy variables from its own config and has no switch against it,
-// so a run has to blank them even when there is no proxy at all.
-func TestBuildRunArgsBlanksDockerProxyVars(t *testing.T) {
-	enginetest.Fake(t, "info --format=>name=seccomp,profile=builtin")
-	e, err := engine.Detect(t.Context(), engine.Docker)
-	if err != nil {
-		t.Fatal(err)
-	}
-	args := buildRunArgs(e, sandboxRun{
-		Agent: config.Agent{Name: "test", Binary: "/bin/test"}, Mode: config.Mode{},
-		Workdir: "/cwd",
-	})
-	for _, want := range []string{
-		"HTTP_PROXY=", "HTTPS_PROXY=", "NO_PROXY=localhost,127.0.0.1",
-	} {
-		if !slices.Contains(args, want) {
-			t.Errorf("%q missing from %v", want, args)
-		}
-	}
 }
 
 // An agent that creates a user namespace gets it from Docker only once the

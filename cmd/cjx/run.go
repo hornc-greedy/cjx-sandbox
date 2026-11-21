@@ -42,7 +42,7 @@ func runCmd() *cobra.Command {
 	cmd.Flags().BoolVar(&opts.shell, "shell", false,
 		"Start an interactive bash shell instead of the agent")
 	cmd.Flags().BoolVar(&opts.noFirewall, "no-firewall", false,
-		"Bypass the firewall and allow unrestricted network access")
+		"Drop the allowlist and allow unrestricted network access")
 	cmd.Flags().BoolVar(&opts.vm, "vm", false,
 		"Run the agent in a microVM with its own kernel (podman with crun-krun)")
 	cmd.Flags().BoolVar(&opts.selectMenu, "select", false,
@@ -72,7 +72,11 @@ func runAgent(ctx context.Context, e *engine.Engine, arg string, opts runOpts) e
 			return err
 		}
 	}
+	return runSandbox(ctx, e, arg, opts)
+}
 
+// runSandbox is runAgent past the questions about the flags.
+func runSandbox(ctx context.Context, e *engine.Engine, arg string, opts runOpts) error {
 	// Resolve --add-dir paths up front so a bad path fails before cjx builds or starts anything.
 	addDirs, err := resolveAddDirs(opts.addDirs)
 	if err != nil {
@@ -117,26 +121,25 @@ func runAgent(ctx context.Context, e *engine.Engine, arg string, opts runOpts) e
 		return err
 	}
 
-	var session *firewall.Session
-	if !opts.noFirewall {
-		s, err := firewall.Start(ctx, e, agent, mode, firewall.Policy{Hosts: allowlistFor(agent, mode)})
-		if err != nil {
-			return err
-		}
-		// firewall.Stop is ctx-independent so Ctrl-C still cleans up.
-		defer firewall.Stop(s)
-		session = s
+	// Squid runs under --no-firewall too and lets every host through then.
+	session, err := firewall.Start(ctx, e, agent, mode, firewall.Policy{
+		Hosts: allowlistFor(agent, mode), Open: opts.noFirewall,
+	})
+	if err != nil {
+		return err
 	}
+	// firewall.Stop is ctx-independent so Ctrl-C still cleans up.
+	defer firewall.Stop(session)
 
 	if !opts.shell {
 		fmt.Println("Starting agent...")
 	}
 
-	network, proxyURL := resolveNetwork(session)
-	args := buildRunArgs(e, sandboxRun{
-		runOpts: opts, Agent: agent, Mode: mode,
-		Workdir: cwd, MCPPath: mcp, Network: network, ProxyURL: proxyURL,
-	})
+	run := sandboxRun{
+		runOpts: opts, Agent: agent, Mode: mode, Workdir: cwd, MCPPath: mcp,
+		Network: session.Network(), ProxyURL: session.ProxyURL(),
+	}
+	args := buildRunArgs(e, run)
 	return e.RunInteractive(ctx, args...)
 }
 
@@ -179,7 +182,7 @@ func otherEngineWith(ctx context.Context, e *engine.Engine, volume string) *engi
 
 func confirmNoFirewall() error {
 	ok, err := ui.ConfirmNote("Continue without the network sandbox?",
-		"--no-firewall drops the allow-listed Squid proxy.\n"+
+		"--no-firewall drops the allowlist and the private network.\n"+
 			"The container then reaches any host on the internet.")
 	if err != nil {
 		return err
@@ -224,15 +227,6 @@ func mcpConfigPath(agent config.Agent) (string, error) {
 		return "", err
 	}
 	return p, nil
-}
-
-// resolveNetwork reports what the sandbox sees of the network: the session's
-// network and its Squid, or nothing at all without a firewall.
-func resolveNetwork(session *firewall.Session) (network, proxyURL string) {
-	if session == nil {
-		return "", ""
-	}
-	return session.Network(), session.ProxyURL()
 }
 
 // agentLabels renders one line per agent for the pickers.

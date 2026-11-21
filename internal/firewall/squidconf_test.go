@@ -22,6 +22,12 @@ func TestSquidConfig(t *testing.T) {
 			},
 		},
 		{
+			name:    "open lets everything through",
+			policy:  Policy{Open: true},
+			want:    []string{"http_access deny !session\nhttp_access allow all\n"},
+			wantNot: []string{"allowed_dst", "http_access deny all"},
+		},
+		{
 			name:     "an upstream proxy takes over name resolution",
 			policy:   Policy{},
 			upstream: "proxy.corp:3128",

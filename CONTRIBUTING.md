@@ -93,13 +93,13 @@ Build contexts (`container/Containerfile`, `container/entrypoint.sh`, `container
 
 ### Per-session firewall
 
-Every `cjx run` provisions its own Squid container and private network:
+Every `cjx run` provisions its own Squid container and network, `--no-firewall` included:
 
 - Container: `cjx-firewall-<engine>-<agent>-<mode>-<pid>`
-- Network: `cjx-net-<engine>-<agent>-<mode>-<pid>` (`--internal`, L2-isolated; Podman also gets `--disable-dns`, which Docker has no equivalent for - the network has no way out either way)
+- Network: `cjx-net-<engine>-<agent>-<mode>-<pid>` (`--internal`, L2-isolated; Podman also gets `--disable-dns`, which Docker has no equivalent for - the network has no way out either way). Under `--no-firewall` it is an ordinary network with a route out.
 - Cache dir: `~/.cache/cjx/firewall/<engine>-<agent>-<mode>-<pid>/` (`~/Library/Caches/cjx/...` on macOS) with `owner.lock` (kernel-flock), `allowlist` (Squid `dstdomain`) and `squid.conf`, which `squidConfig` writes for the session and Squid reads from `/etc/cjx`
 
-The agent container joins the per-session network, and Squid joins both the per-session network and the default outbound one (`podman` or `bridge`) so it can reach the upstream. Podman attaches both at `run`; Docker takes one there and gets the second through `network connect`. Squid serves only clients from the session network's subnets (`acl session src`, read with `NetworkSubnets`), so no other container on the default network can use it. `HTTP_PROXY` / `HTTPS_PROXY` env vars inside the agent container point at Squid by IP (`http://<inspected-IP>:8080`).
+The agent container joins the session network, and Squid joins both the session network and the default outbound one (`podman` or `bridge`) so it can reach the upstream. Podman attaches both at `run`; Docker takes one there and gets the second through `network connect`. Squid serves only clients from the session network's subnets (`acl session src`, read with `NetworkSubnets`), so no other container on the default network can use it. `HTTP_PROXY` / `HTTPS_PROXY` env vars inside the agent container point at Squid by IP (`http://<inspected-IP>:8080`). Under `--no-firewall` the session's `squid.conf` lets every host through, and whatever ignores those variables goes out directly.
 
 When `cjx run` exits, `defer firewall.Stop` removes the container, the network and the session dir. The engine is part of the name because the cache directory sits on the host, where both engines can see it, while the container and network it names live in one engine's store - a sweep run under the other engine skips it. If the process is `kill -9`'d, the kernel releases the flock and the next `cjx run` on the same engine sweeps the orphan dir (`pruneDeadSessions`).
 

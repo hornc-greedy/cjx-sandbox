@@ -68,12 +68,15 @@ func TestSupportsVMOnlyUnderPodman(t *testing.T) {
 }
 
 func TestNetworkCreateArgs(t *testing.T) {
-	got := podman().NetworkCreateArgs("cjx-net-x")
+	got := podman().NetworkCreateArgs("cjx-net-x", true)
 	if !slices.Contains(got, "--internal") {
 		t.Errorf("the session network must have no route out: %v", got)
 	}
 	if got[len(got)-1] != "cjx-net-x" {
 		t.Errorf("name is not the final argument: %v", got)
+	}
+	if got := podman().NetworkCreateArgs("cjx-net-x", false); slices.Contains(got, "--internal") {
+		t.Errorf("an unsealed network has no route out: %v", got)
 	}
 }
 

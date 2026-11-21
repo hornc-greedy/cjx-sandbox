@@ -8,7 +8,8 @@ import (
 
 // A Policy is what one session's Squid lets through.
 type Policy struct {
-	Hosts []string // the allowlist
+	Hosts []string // the allowlist, unless Open
+	Open  bool     // any host on any port, for --no-firewall
 }
 
 // Paths inside the firewall container. /etc/cjx is the session directory.
@@ -26,12 +27,16 @@ func squidConfig(p Policy, subnets []string, upstream string) string {
 	line("")
 	line("acl session src %s", strings.Join(subnets, " "))
 	line("http_access deny !session")
-	// -n: no reverse DNS, so an IP destination never matches.
-	line(`acl allowed_dst dstdomain -n "%s"`, allowlistInContainer)
-	line("acl SSL_ports port 443")
-	line("acl CONNECT method CONNECT")
-	line("http_access allow CONNECT SSL_ports allowed_dst")
-	line("http_access deny all")
+	if p.Open {
+		line("http_access allow all")
+	} else {
+		// -n: no reverse DNS, so an IP destination never matches.
+		line(`acl allowed_dst dstdomain -n "%s"`, allowlistInContainer)
+		line("acl SSL_ports port 443")
+		line("acl CONNECT method CONNECT")
+		line("http_access allow CONNECT SSL_ports allowed_dst")
+		line("http_access deny all")
+	}
 
 	line("")
 	line("cache deny all")
