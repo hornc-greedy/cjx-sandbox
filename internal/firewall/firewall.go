@@ -254,7 +254,7 @@ func startFirewallContainer(ctx context.Context, s *Session) error {
 	// The outbound network so Squid reaches the upstream, the session's own so
 	// the agent talks to this Squid.
 	networks := []string{s.eng.DefaultNetwork(), s.network}
-	if err := s.eng.RunDetached(ctx, s.container, networks, args); err != nil {
+	if err := s.eng.RunDetached(ctx, s.container, networks, args, nil); err != nil {
 		return err
 	}
 

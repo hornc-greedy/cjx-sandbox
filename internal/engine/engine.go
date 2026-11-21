@@ -327,12 +327,22 @@ func (e *Engine) Remove(kind Object, name string) {
 
 // RunDetached starts a container in the background under name and attaches it to
 // every network given, replacing a container of that name that is already there.
-// args carry the rest of the invocation and end with the image.
-func (e *Engine) RunDetached(ctx context.Context, name string, networks, args []string) error {
+// args carry the rest of the invocation and end with the image. secrets are
+// KEY=value pairs the container gets through the engine's own environment, so
+// their values never show on a command line other users can read.
+func (e *Engine) RunDetached(
+	ctx context.Context, name string, networks, args, secrets []string,
+) error {
 	if len(e.replaceFlag) == 0 {
 		e.Remove(Container, name)
 	}
-	c := exec.CommandContext(ctx, e.bin, e.detachedArgs(name, networks, args)...)
+	env := make([]string, 0, 2*len(secrets)+len(args))
+	for _, kv := range secrets {
+		key, _, _ := strings.Cut(kv, "=")
+		env = append(env, "-e", key)
+	}
+	c := exec.CommandContext(ctx, e.bin, e.detachedArgs(name, networks, append(env, args...))...)
+	c.Env = append(os.Environ(), secrets...)
 	c.Stderr = os.Stderr
 	if err := c.Run(); err != nil {
 		return err

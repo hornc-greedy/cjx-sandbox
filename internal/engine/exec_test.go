@@ -127,12 +127,32 @@ func TestIsRunning(t *testing.T) {
 func TestRunDetachedAttachesEveryNetwork(t *testing.T) {
 	c := enginetest.Fake(t, "run -d=>ok")
 	err := podmanEngine(t).RunDetached(t.Context(), "cjx-firewall-x",
-		[]string{"podman", "cjx-net-x"}, []string{"localhost/cjx-firewall:latest"})
+		[]string{"podman", "cjx-net-x"}, []string{"localhost/cjx-firewall:latest"}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if !c.Got("run -d --replace --name cjx-firewall-x --network podman --network cjx-net-x") {
 		t.Errorf("networks not both on the run line: %v", c.All())
+	}
+}
+
+// A secret reaches the container by name only. Its value stays off the command
+// line, where every user on the host can read it.
+func TestRunDetachedPassesSecretsByName(t *testing.T) {
+	c := enginetest.Fake(t, "run -d=>ok")
+	err := podmanEngine(t).RunDetached(t.Context(), "cjx-firewall-x", []string{"podman"},
+		[]string{"localhost/cjx-firewall:latest"}, []string{"CJX_CREDENTIALS=sk-secret"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !c.Got("run -d --replace --name cjx-firewall-x --network podman -e CJX_CREDENTIALS " +
+		"localhost/cjx-firewall:latest") {
+		t.Errorf("secret not passed by name: %v", c.All())
+	}
+	for _, call := range c.All() {
+		if strings.Contains(call, "sk-secret") {
+			t.Errorf("a secret value reached the command line: %s", call)
+		}
 	}
 }
 
