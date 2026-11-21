@@ -119,7 +119,7 @@ func runAgent(ctx context.Context, e *engine.Engine, arg string, opts runOpts) e
 
 	var session *firewall.Session
 	if !opts.noFirewall {
-		s, err := firewall.Start(ctx, e, agent, mode, allowlistFor(agent, mode))
+		s, err := firewall.Start(ctx, e, agent, mode, firewall.Policy{Hosts: allowlistFor(agent, mode)})
 		if err != nil {
 			return err
 		}

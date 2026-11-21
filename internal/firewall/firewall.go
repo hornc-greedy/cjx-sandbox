@@ -22,7 +22,7 @@ import (
 	"github.com/gofrs/flock"
 )
 
-// A Session owns one running firewall: its container, network, allowlist
+// A Session owns one running firewall: its container, network, state
 // directory and the lock that marks the owning cjx process as alive.
 type Session struct {
 	eng       *engine.Engine
@@ -59,7 +59,7 @@ func sessionDir(e *engine.Engine, a config.Agent, m config.Mode, pid int) string
 
 // Start provisions the private network and the Squid container for one run.
 func Start(
-	ctx context.Context, e *engine.Engine, a config.Agent, m config.Mode, hosts []string,
+	ctx context.Context, e *engine.Engine, a config.Agent, m config.Mode, p Policy,
 ) (*Session, error) {
 	pid := os.Getpid()
 	pruneDeadSessions(e)
@@ -75,7 +75,7 @@ func Start(
 	if err := os.MkdirAll(s.dir, 0o755); err != nil { //nolint:gosec
 		return nil, err
 	}
-	if err := writeSessionAllowlist(s.dir, hosts); err != nil {
+	if err := writeSessionAllowlist(s.dir, p.Hosts); err != nil {
 		return nil, err
 	}
 
@@ -88,6 +88,13 @@ func Start(
 
 	// Engines echo the network they just made; that is plumbing, not output.
 	if _, err := e.Output(ctx, e.NetworkCreateArgs(s.network)...); err != nil {
+		s.cleanup()
+		return nil, err
+	}
+	conf := squidConfig(p, DetectUpstreamProxy())
+	// 0o644: bind-mounted to firewall UID, needs world-readable.
+	err = os.WriteFile(filepath.Join(s.dir, "squid.conf"), []byte(conf), 0o644) //nolint:gosec
+	if err != nil {
 		s.cleanup()
 		return nil, err
 	}
@@ -239,9 +246,6 @@ func startFirewallContainer(ctx context.Context, s *Session) error {
 	}
 	args = append(args, s.eng.SecurityArgs()...)
 	args = append(args, s.eng.NoProxyInjectArgs()...)
-	if up := DetectUpstreamProxy(); up != "" {
-		args = append(args, "-e", "CJX_UPSTREAM_PROXY="+up)
-	}
 	args = append(args, image.Firewall)
 	// The outbound network so Squid reaches the upstream, the session-private one
 	// so the agent talks to this Squid and to nothing else.

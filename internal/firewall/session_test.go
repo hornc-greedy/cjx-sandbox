@@ -21,7 +21,7 @@ func TestStart(t *testing.T) {
 		";logs=>Accepting HTTP connections"+
 		";inspect --format=>10.89.0.7")
 	a, m := config.Agent{Name: "claude"}, config.Mode{Name: "sub"}
-	s, err := Start(t.Context(), podmanEngine(t), a, m, []string{"api.anthropic.com"})
+	s, err := Start(t.Context(), podmanEngine(t), a, m, Policy{Hosts: []string{"api.anthropic.com"}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -54,7 +54,7 @@ func TestStartReportsAnExitedFirewall(t *testing.T) {
 		";ps -q=>|"+
 		";network exists=>ok;network rm=>ok;container exists=>|")
 	a, m := config.Agent{Name: "claude"}, config.Mode{Name: "sub"}
-	_, err := Start(t.Context(), podmanEngine(t), a, m, nil)
+	_, err := Start(t.Context(), podmanEngine(t), a, m, Policy{})
 	if err == nil {
 		t.Fatal("a firewall that exited was accepted")
 	}

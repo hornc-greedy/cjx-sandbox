@@ -57,7 +57,7 @@ internal/image/     the four image layers and their drift hashes
 internal/firewall/  per-session Squid, network, allowlist file
 internal/credential/ stored credentials, in the system keyring or a file
 internal/ui/        terminal output and prompts
-container/          container.go (//go:embed), Containerfile, entrypoint.sh, managed-settings.json, default-agents.toml, firewall/{Containerfile,entrypoint.sh,squid.conf}
+container/          container.go (//go:embed), Containerfile, entrypoint.sh, managed-settings.json, default-agents.toml, firewall/{Containerfile,entrypoint.sh}
 examples/           Drop-in user-config samples (mcp-server/Containerfile + mcp.json)
 docs/               user documentation the README links to
 ```
@@ -97,7 +97,7 @@ Every `cjx run` provisions its own Squid container and private network:
 
 - Container: `cjx-firewall-<engine>-<agent>-<mode>-<pid>`
 - Network: `cjx-net-<engine>-<agent>-<mode>-<pid>` (`--internal`, L2-isolated; Podman also gets `--disable-dns`, which Docker has no equivalent for - the network has no way out either way)
-- Cache dir: `~/.cache/cjx/firewall/<engine>-<agent>-<mode>-<pid>/` (`~/Library/Caches/cjx/...` on macOS) with `owner.lock` (kernel-flock) and `allowlist` (Squid `dstdomain`)
+- Cache dir: `~/.cache/cjx/firewall/<engine>-<agent>-<mode>-<pid>/` (`~/Library/Caches/cjx/...` on macOS) with `owner.lock` (kernel-flock), `allowlist` (Squid `dstdomain`) and `squid.conf`, which `squidConfig` writes for the session and Squid reads from `/etc/cjx`
 
 The agent container joins the per-session network, and Squid joins both the per-session network and the default outbound one (`podman` or `bridge`) so it can reach the upstream. Podman attaches both at `run`; Docker takes one there and gets the second through `network connect`. `HTTP_PROXY` / `HTTPS_PROXY` env vars inside the agent container point at Squid by IP (`http://<inspected-IP>:8080`).
 
@@ -105,7 +105,7 @@ When `cjx run` exits, `defer firewall.Stop` removes the container, the network a
 
 ### Upstream HTTP proxy
 
-If `https_proxy` / `http_proxy` are set on the host and reachable within 1s (TCP probe), cjx passes the `host:port` into the Squid container via `CJX_UPSTREAM_PROXY`. The firewall entrypoint writes a runtime config that adds `cache_peer <host> parent <port> 0 no-query default` + `never_direct allow all` and strips the public `dns_nameservers` line (corp networks usually block 1.1.1.1/8.8.8.8).
+If `https_proxy` / `http_proxy` are set on the host and reachable within 1s (TCP probe), the session's `squid.conf` gets `cache_peer <host> parent <port> 0 no-query default` + `never_direct allow all` instead of the public `dns_nameservers` line (corp networks usually block 1.1.1.1/8.8.8.8).
 
 When the env vars are set but unreachable (e.g. a `.zshrc` entry while working from home), the probe falls back to direct out.
 
