@@ -7,6 +7,7 @@ import (
 	"slices"
 
 	"github.com/hornc-greedy/cjx-sandbox/internal/config"
+	"github.com/hornc-greedy/cjx-sandbox/internal/credential"
 	"github.com/hornc-greedy/cjx-sandbox/internal/engine"
 	"github.com/hornc-greedy/cjx-sandbox/internal/image"
 	"github.com/hornc-greedy/cjx-sandbox/internal/ui"
@@ -62,6 +63,14 @@ func uninstallCmd() *cobra.Command {
 				}
 			}
 			if slices.Contains(picked, uninstallConfig) {
+				// The keyring outlives the directory, so its entries go by name.
+				agents, err := config.LoadAgents()
+				if err != nil {
+					ui.Warnf("warning: keyring entries kept, the agents do not load: %v\n", err)
+				}
+				for _, c := range modeCredentials(agents) {
+					_ = credential.Delete(c.Name)
+				}
 				_ = os.RemoveAll(config.Path())
 			}
 			removeSelf()
@@ -93,7 +102,8 @@ func uninstallTargets(volumes []string) ([]string, error) {
 		})
 	}
 	opts = append(opts, ui.Option{
-		Label: "Config directory  " + config.Path(), Value: uninstallConfig,
+		Label: "Config directory  " + config.Path() + " and stored credentials",
+		Value: uninstallConfig,
 	})
 	return ui.PickMany("Uninstall - what else should be removed?",
 		"Images, containers, networks and the cjx binary go either way.", opts)
