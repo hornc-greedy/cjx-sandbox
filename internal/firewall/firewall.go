@@ -25,12 +25,13 @@ import (
 // A Session owns one running firewall: its container, network, state
 // directory and the lock that marks the owning cjx process as alive.
 type Session struct {
-	eng       *engine.Engine
-	container string
-	network   string
-	proxyURL  string
-	dir       string
-	lock      *flock.Flock
+	eng          *engine.Engine
+	container    string
+	network      string
+	agentNetwork []string
+	proxyURL     string
+	dir          string
+	lock         *flock.Flock
 }
 
 // sessionKey tags a cjx instance with engine/agent/mode/pid. The engine belongs
@@ -124,6 +125,7 @@ func Start(
 		return nil, fmt.Errorf("inspect firewall IP: %w", err)
 	}
 	s.proxyURL = "http://" + net.JoinHostPort(ip, "8080")
+	s.agentNetwork = []string{"--network", s.network}
 
 	return s, nil
 }
@@ -301,5 +303,6 @@ func startFirewallContainer(ctx context.Context, s *Session, secrets []string) e
 // ProxyURL is the address the agent container must send its traffic to.
 func (s *Session) ProxyURL() string { return s.proxyURL }
 
-// Network is the network the agent container joins to reach the proxy.
-func (s *Session) Network() string { return s.network }
+// AgentNetworkArgs are the run flags that give the agent container its way to
+// the proxy.
+func (s *Session) AgentNetworkArgs() []string { return s.agentNetwork }

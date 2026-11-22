@@ -153,7 +153,7 @@ func runSandbox(ctx context.Context, e *engine.Engine, arg string, opts runOpts)
 
 	run := sandboxRun{
 		runOpts: opts, Agent: agent, Mode: mode, Workdir: cwd, MCPPath: mcp,
-		Network: session.Network(), ProxyURL: session.ProxyURL(),
+		NetworkArgs: session.AgentNetworkArgs(), ProxyURL: session.ProxyURL(),
 	}
 	if len(secrets) > 0 {
 		run.CACert = firewall.CACertPath()

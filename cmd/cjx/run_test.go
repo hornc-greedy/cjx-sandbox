@@ -71,7 +71,7 @@ func TestBuildRunArgs(t *testing.T) {
 	// podman's own proxy injection is always off, and cjx points the vars at Squid.
 	t.Run("firewall points proxy at Squid", func(t *testing.T) {
 		args := buildRunArgs(eng, sandboxRun{
-			Agent: a, Mode: m, Workdir: "/tmp/cwd", Network: network, ProxyURL: sessProxy,
+			Agent: a, Mode: m, Workdir: "/tmp/cwd", NetworkArgs: []string{"--network", network}, ProxyURL: sessProxy,
 		})
 		if !slices.Contains(args, "--http-proxy=false") {
 			t.Errorf("missing --http-proxy=false: %v", args)
@@ -85,7 +85,7 @@ func TestBuildRunArgs(t *testing.T) {
 	t.Run("rw mounts read-write", func(t *testing.T) {
 		args := buildRunArgs(eng, sandboxRun{
 			runOpts: runOpts{rw: true}, Agent: a, Mode: m,
-			Workdir: "/tmp/cwd", Network: network, ProxyURL: sessProxy,
+			Workdir: "/tmp/cwd", NetworkArgs: []string{"--network", network}, ProxyURL: sessProxy,
 		})
 		var mount string
 		for i, arg := range args {
@@ -99,7 +99,7 @@ func TestBuildRunArgs(t *testing.T) {
 	})
 	t.Run("default mounts read-only", func(t *testing.T) {
 		args := buildRunArgs(eng, sandboxRun{
-			Agent: a, Mode: m, Workdir: "/tmp/cwd", Network: network, ProxyURL: sessProxy,
+			Agent: a, Mode: m, Workdir: "/tmp/cwd", NetworkArgs: []string{"--network", network}, ProxyURL: sessProxy,
 		})
 		var mount string
 		for i, arg := range args {
@@ -113,7 +113,7 @@ func TestBuildRunArgs(t *testing.T) {
 	})
 	t.Run("network from session", func(t *testing.T) {
 		args := buildRunArgs(eng, sandboxRun{
-			Agent: a, Mode: m, Workdir: "/tmp/cwd", Network: network, ProxyURL: sessProxy,
+			Agent: a, Mode: m, Workdir: "/tmp/cwd", NetworkArgs: []string{"--network", network}, ProxyURL: sessProxy,
 		})
 		for i, arg := range args {
 			if arg == "--network" && i+1 < len(args) && args[i+1] == network {
@@ -124,7 +124,7 @@ func TestBuildRunArgs(t *testing.T) {
 	})
 	t.Run("default resource limits", func(t *testing.T) {
 		args := buildRunArgs(eng, sandboxRun{
-			Agent: a, Mode: m, Workdir: "/tmp/cwd", Network: network, ProxyURL: sessProxy,
+			Agent: a, Mode: m, Workdir: "/tmp/cwd", NetworkArgs: []string{"--network", network}, ProxyURL: sessProxy,
 		})
 		for _, want := range []string{"--cpus=2", "--memory=4g", "--pids-limit=512"} {
 			if !slices.Contains(args, want) {
@@ -158,7 +158,7 @@ func TestBuildRunArgs(t *testing.T) {
 		mode := config.Mode{Memory: "16g", PIDs: 1024}
 		args := buildRunArgs(eng, sandboxRun{
 			Agent: agent, Mode: mode, Workdir: "/tmp/cwd",
-			Network: network, ProxyURL: sessProxy,
+			NetworkArgs: []string{"--network", network}, ProxyURL: sessProxy,
 		})
 		for _, want := range []string{"--cpus=4", "--memory=16g", "--pids-limit=1024"} {
 			if !slices.Contains(args, want) {
@@ -323,7 +323,7 @@ func TestRunArgsAlwaysSandboxed(t *testing.T) {
 	for name, opts := range cases {
 		t.Run(name, func(t *testing.T) {
 			args := buildRunArgs(eng, sandboxRun{
-				runOpts: opts, Agent: a, Mode: m, Workdir: "/cwd", Network: "net",
+				runOpts: opts, Agent: a, Mode: m, Workdir: "/cwd", NetworkArgs: []string{"--network", "net"},
 			})
 			want := append(eng.SecurityArgs(), eng.IdentityArgs()...)
 			for _, w := range want {

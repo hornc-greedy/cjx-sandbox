@@ -34,8 +34,8 @@ func TestStart(t *testing.T) {
 	if s.ProxyURL() != "http://10.89.0.7:8080" {
 		t.Errorf("proxy address: %q", s.ProxyURL())
 	}
-	if !strings.HasPrefix(s.Network(), "cjx-net-") {
-		t.Errorf("network name: %q", s.Network())
+	if args := s.AgentNetworkArgs(); len(args) != 2 || !strings.HasPrefix(args[1], "cjx-net-") {
+		t.Errorf("agent network: %q", args)
 	}
 	if !c.Got("network create --internal --disable-dns cjx-net-") {
 		t.Errorf("session network not sealed: %v", c.All())

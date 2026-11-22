@@ -124,13 +124,13 @@ func terminalEnv() []string {
 // a struct literal is what keeps them from being swapped at the call site.
 type sandboxRun struct {
 	runOpts
-	Agent    config.Agent
-	Mode     config.Mode
-	Workdir  string // host directory mounted at /workspace
-	MCPPath  string // host mcp.json, empty when the agent has none
-	Network  string // network the session's Squid is reachable on
-	ProxyURL string // that Squid
-	CACert   string // host CA certificate to trust, empty without credentials
+	Agent       config.Agent
+	Mode        config.Mode
+	Workdir     string   // host directory mounted at /workspace
+	MCPPath     string   // host mcp.json, empty when the agent has none
+	NetworkArgs []string // run flags that reach the session's Squid
+	ProxyURL    string   // that Squid
+	CACert      string   // host CA certificate to trust, empty without credentials
 }
 
 // caInSandbox is where the agent finds the firewall's CA certificate, and
@@ -180,7 +180,7 @@ func buildRunArgs(e *engine.Engine, r sandboxRun) []string {
 	for _, d := range r.addDirs {
 		args = append(args, "-v", e.SharedBindMount(d, d, mountMode))
 	}
-	args = append(args, "--network", r.Network)
+	args = append(args, r.NetworkArgs...)
 	args = append(args, e.ProxyArgs(r.ProxyURL)...)
 	for _, kv := range append(terminalEnv(), hostEnv(a, m)...) {
 		args = append(args, "-e", kv)
