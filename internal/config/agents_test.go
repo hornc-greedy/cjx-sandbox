@@ -547,6 +547,39 @@ func TestValidateCredentials(t *testing.T) {
 	}
 }
 
+// A mode may set variables for its agent, and a variable name the shell could
+// not export is refused.
+func TestLoadAgentsReadsModeEnv(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	if err := os.MkdirAll(Path(), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	const local = `[[agent]]
+name = "acme"
+binary = "acme"
+
+  [[agent.mode]]
+  name = "m"
+  volume = "acme-m"
+  env = { ACME_URL = "http://localhost:11434", ACME_KEY = "" }
+`
+	if err := os.WriteFile(Path(LocalAgentsFile), []byte(local), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	agents, err := LoadAgents()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if m := agents[len(agents)-1].Modes[0]; m.Env["ACME_URL"] != "http://localhost:11434" {
+		t.Errorf("mode = %+v", m)
+	}
+	if err := validateAgents([]Agent{{Name: "a", Modes: []Mode{{
+		Name: "m", Volume: "v", Env: map[string]string{"A-B": "x"},
+	}}}}); err == nil || !strings.Contains(err.Error(), "invalid env") {
+		t.Errorf("a bad variable name was accepted: %v", err)
+	}
+}
+
 func TestValidateLocalPorts(t *testing.T) {
 	agent := func(ports ...int) []Agent {
 		return []Agent{{Name: "a", Modes: []Mode{{Name: "m", Volume: "v", LocalPorts: ports}}}}
