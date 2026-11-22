@@ -41,4 +41,10 @@ if [ "${CJX_AGENT:-}" = "claude" ] && [ -f /tmp/cjx-mcp.json ]; then
     done
 fi
 
+# A firewall that opens TLS signs with its own CA, mounted at /tmp/cjx-ca.pem.
+# Programs that read one bundle trust it beside the system's CAs.
+if [ -f /tmp/cjx-ca.pem ]; then
+    cat /etc/ssl/certs/ca-certificates.crt /tmp/cjx-ca.pem > /tmp/cjx-ca-bundle.pem
+fi
+
 exec "$@"

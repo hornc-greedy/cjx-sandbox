@@ -485,6 +485,7 @@ func TestRunAgentHandsTheAgentAPlaceholder(t *testing.T) {
 		"-e FIXTURE_TOKEN=" + config.CredentialPlaceholder,
 		firewall.CACertPath() + ":/tmp/cjx-ca.pem:ro",
 		"-e NODE_EXTRA_CA_CERTS=/tmp/cjx-ca.pem",
+		"-e CURL_CA_BUNDLE=/tmp/cjx-ca-bundle.pem",
 	} {
 		if !strings.Contains(sandbox, want) {
 			t.Errorf("missing %q in %s", want, sandbox)

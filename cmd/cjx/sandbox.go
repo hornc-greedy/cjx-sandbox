@@ -133,8 +133,13 @@ type sandboxRun struct {
 	CACert   string // host CA certificate to trust, empty without credentials
 }
 
-// caInSandbox is where the agent finds the firewall's CA certificate.
-const caInSandbox = "/tmp/cjx-ca.pem"
+// caInSandbox is where the agent finds the firewall's CA certificate, and
+// caBundleInSandbox the system's CAs together with it, which the entrypoint
+// writes at start.
+const (
+	caInSandbox       = "/tmp/cjx-ca.pem"
+	caBundleInSandbox = "/tmp/cjx-ca-bundle.pem"
+)
 
 func buildRunArgs(e *engine.Engine, r sandboxRun) []string {
 	mountMode := "ro"
@@ -187,6 +192,12 @@ func buildRunArgs(e *engine.Engine, r sandboxRun) []string {
 		// Shared relabel: every session of a credential mode mounts the same file.
 		args = append(args, "-v", e.SharedBindMount(r.CACert, caInSandbox, "ro"),
 			"-e", "NODE_EXTRA_CA_CERTS="+caInSandbox)
+		// curl, git, Python and Go read one bundle instead of adding to theirs.
+		for _, name := range []string{
+			"SSL_CERT_FILE", "CURL_CA_BUNDLE", "GIT_SSL_CAINFO", "REQUESTS_CA_BUNDLE",
+		} {
+			args = append(args, "-e", name+"="+caBundleInSandbox)
+		}
 	}
 	args = append(args, image.UserTag(a))
 	if r.shell {

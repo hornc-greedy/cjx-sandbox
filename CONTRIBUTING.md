@@ -134,7 +134,10 @@ the certificate database there, unsets them and starts Squid. The engine keeps
 the container's environment for as long as the container exists, so whoever can
 inspect the user's containers can read them. The agent gets the
 placeholder `proxy-managed` in each credential's `env`, the CA certificate at
-`/tmp/cjx-ca.pem` and `NODE_EXTRA_CA_CERTS` pointing at it.
+`/tmp/cjx-ca.pem` and `NODE_EXTRA_CA_CERTS` pointing at it. The agent's
+entrypoint writes `/tmp/cjx-ca-bundle.pem`, the system's CAs and that
+certificate, for `SSL_CERT_FILE`, `CURL_CA_BUNDLE`, `GIT_SSL_CAINFO` and
+`REQUESTS_CA_BUNDLE`.
 
 ### How your uid reaches the container
 

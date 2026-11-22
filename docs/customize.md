@@ -58,7 +58,7 @@ Keys cjx does not know are refused by name rather than ignored - a misspelled `a
 
 A credential is a secret the agent never holds. The agent gets the placeholder
 `proxy-managed` in `env`. For the listed hosts, Squid opens the TLS connection
-with a CA of its own, which the agent trusts through `NODE_EXTRA_CA_CERTS`, drops
+with a CA of its own, which the agent trusts, drops
 what the agent sent in `header` and sends `format` with the stored value instead.
 Every other host keeps its own certificate and gets the request untouched.
 
@@ -86,8 +86,10 @@ keyring, or in `~/.config/cjx/credentials/<name>` with mode 0600 where no keyrin
 answers. A value holds no spaces, quotes, backslashes, percent signs or control
 characters. Squid adds it only to requests inside TLS, never to plain HTTP. `hosts` names each host exactly, because
 a `*.` wildcard could cover a subdomain someone else runs, and that host would
-receive the secret. The hosts are reached only by programs that read
-`NODE_EXTRA_CA_CERTS`, which Claude Code and other agents on Node.js do.
+receive the secret. Programs on Node.js trust the CA through
+`NODE_EXTRA_CA_CERTS`. curl, git, Python and Go read `SSL_CERT_FILE`,
+`CURL_CA_BUNDLE`, `GIT_SSL_CAINFO` or `REQUESTS_CA_BUNDLE`, which point at
+`/tmp/cjx-ca-bundle.pem`, the system's CAs together with the firewall's.
 
 ## Extend the allowlist
 
