@@ -126,6 +126,10 @@ home volume - every later run starts signed in. Claude Code opens Anthropic's
 browser OAuth by itself. pi.dev and codex cannot take a browser callback inside
 the sandbox. [Signing in](docs/sign-in.md) walks through both.
 
+Every agent also has a mode *Local models* that talks to Ollama or LM Studio on
+your machine and needs no sign-in. The servers stay bound to 127.0.0.1, see
+[Reach local model servers](docs/customize.md#reach-local-model-servers).
+
 ## Common run flags
 
 | Flag | What it does |
@@ -159,9 +163,9 @@ Redirected or in CI, `cjx` prints the command list instead.
 
 | Page | What it covers |
 |---|---|
-| [Signing in](docs/sign-in.md) | First login for Claude Code, pi.dev and codex |
+| [Signing in](docs/sign-in.md) | First login for Claude Code, pi.dev, codex and OpenCode, and their local model modes |
 | [Volumes, archives and the microVM](docs/engines.md) | Home volumes, moving logins between machines, the microVM |
-| [Customize](docs/customize.md) | Your own agents and modes, the allowlist, MCP servers |
+| [Customize](docs/customize.md) | Your own agents and modes, credentials, netrc logins, local model servers, the allowlist, MCP servers |
 | [Update and uninstall](docs/update-and-uninstall.md) | Rebuilding images, removing cjx |
 | [Troubleshooting](docs/troubleshooting.md) | Error messages and what to do about them |
 | [CONTRIBUTING.md](CONTRIBUTING.md) | How cjx works inside and how to work on it |
