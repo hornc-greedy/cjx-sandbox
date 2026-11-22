@@ -187,8 +187,17 @@ func buildRunArgs(e *engine.Engine, r sandboxRun) []string {
 	for _, kv := range append(terminalEnv(), hostEnv(a, m)...) {
 		args = append(args, "-e", kv)
 	}
-	for _, name := range slices.Sorted(maps.Keys(m.Env)) {
-		args = append(args, "-e", name+"="+m.Env[name])
+	env := maps.Clone(m.Env)
+	for _, name := range m.HostEnv {
+		if v, ok := os.LookupEnv(name); ok {
+			if env == nil {
+				env = map[string]string{}
+			}
+			env[name] = v
+		}
+	}
+	for _, name := range slices.Sorted(maps.Keys(env)) {
+		args = append(args, "-e", name+"="+env[name])
 	}
 	for _, c := range m.Credentials {
 		args = append(args, "-e", c.Env+"="+config.CredentialPlaceholder)

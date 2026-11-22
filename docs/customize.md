@@ -159,6 +159,10 @@ name = "claude"
 For codex the same works with `args = ["-c", "model_provider=ollama"]`. A
 variable a credential fills with its placeholder keeps the placeholder.
 
+`host_env` names variables your own environment may set instead. When one of
+them is set where you start cjx, the agent gets that value in place of the one in
+`env`, and otherwise the value in `env`.
+
 `model_flag` hands the agent a model from the server on the mode's first local
 port. On the first run cjx lists the models the server offers, the same list
 `ollama list` shows, and puts the one you pick after the flag, such as

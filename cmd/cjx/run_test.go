@@ -160,6 +160,22 @@ func TestBuildRunArgs(t *testing.T) {
 		}
 	})
 
+	t.Run("a host variable replaces the mode's value", func(t *testing.T) {
+		mode := config.Mode{
+			Env:     map[string]string{"ACME_CTX": "65536"},
+			HostEnv: []string{"ACME_CTX", "ACME_EXTRA", "ACME_UNSET"},
+		}
+		t.Setenv("ACME_CTX", "16384")
+		t.Setenv("ACME_EXTRA", "1")
+		args := strings.Join(buildRunArgs(eng, sandboxRun{
+			Agent: a, Mode: mode, Workdir: "/tmp/cwd",
+		}), " ")
+		if !strings.Contains(args, "-e ACME_CTX=16384 -e ACME_EXTRA=1 ") ||
+			strings.Contains(args, "65536") || strings.Contains(args, "ACME_UNSET") {
+			t.Errorf("host values not applied: %s", args)
+		}
+	})
+
 	t.Run("mode env reaches the agent", func(t *testing.T) {
 		mode := config.Mode{
 			Env: map[string]string{"ACME_URL": "http://localhost:11434", "ACME_KEY": ""},
