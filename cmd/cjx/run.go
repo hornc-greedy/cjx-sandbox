@@ -20,10 +20,8 @@ import (
 func runCmd() *cobra.Command {
 	var opts runOpts
 	cmd := &cobra.Command{
-		Use:   "run [flags] [agent]",
-		Short: "Start the sandbox and run a coding agent",
-		// The agent had the terminal; dropping back into a menu after it exits
-		// is not what the user asked for.
+		Use:         "run [flags] [agent]",
+		Short:       "Start the sandbox and run a coding agent",
 		Annotations: map[string]string{menuEnds: ""},
 		Args:        cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -50,7 +48,7 @@ func runCmd() *cobra.Command {
 		"Re-prompt for agent and mode, ignoring the saved selection")
 	cmd.Flags().StringArrayVar(&opts.addDirs, "add-dir", nil,
 		"Mount an extra host `directory` into the sandbox at the same path (repeatable)")
-	// Tells the shell completions and the menu that this flag takes a directory.
+	// The menu reads this mark too.
 	_ = cmd.MarkFlagDirname("add-dir")
 	return cmd
 }
@@ -76,9 +74,8 @@ func runAgent(ctx context.Context, e *engine.Engine, arg string, opts runOpts) e
 	return runSandbox(ctx, e, arg, opts)
 }
 
-// runSandbox is runAgent past the questions about the flags.
 func runSandbox(ctx context.Context, e *engine.Engine, arg string, opts runOpts) error {
-	// Resolve --add-dir paths up front so a bad path fails before cjx builds or starts anything.
+	// A bad path fails before cjx builds or starts anything.
 	addDirs, err := resolveAddDirs(opts.addDirs)
 	if err != nil {
 		return err
@@ -113,7 +110,7 @@ func runSandbox(ctx context.Context, e *engine.Engine, arg string, opts runOpts)
 		mode.Args = append(slices.Clone(mode.Args), mode.ModelFlag, model)
 	}
 
-	// Asked before the image builds, so nobody waits through a build for a prompt.
+	// Prompt before the image build, not after it.
 	secrets, err := modeSecrets(mode)
 	if err != nil {
 		return err
@@ -140,8 +137,8 @@ func runSandbox(ctx context.Context, e *engine.Engine, arg string, opts runOpts)
 	if err := carryHomeOver(ctx, e, agent, mode); err != nil {
 		return err
 	}
-	// The volume the run mounts would otherwise come into being owned by the
-	// image's uid, which under Docker is not the uid the agent runs as.
+	// Otherwise Docker creates the volume owned by the image's uid, not the
+	// agent's.
 	if err := e.EnsureHomeVolume(ctx, config.VolumeName(agent, mode), image.Base); err != nil {
 		return err
 	}
@@ -178,9 +175,8 @@ func runSandbox(ctx context.Context, e *engine.Engine, arg string, opts runOpts)
 	return e.RunInteractive(ctx, engine.ProxyEnv(session.ProxyURL()), args...)
 }
 
-// carryHomeOver copies this mode's home volume from the other engine when this
-// one has none. Switching engines would otherwise drop the agent into an empty
-// home and ask it to sign in again, although the login exists one store over.
+// carryHomeOver copies the home volume of m from the other engine when e has
+// none, so a switch of engines keeps the agent login.
 func carryHomeOver(ctx context.Context, e *engine.Engine, a config.Agent, m config.Mode) error {
 	volume := config.VolumeName(a, m)
 	if e.Exists(engine.Volume, volume) {
@@ -201,8 +197,8 @@ func carryHomeOver(ctx context.Context, e *engine.Engine, a config.Agent, m conf
 	})
 }
 
-// otherEngineWith is the engine cjx is not running on, if it is installed, ready
-// and carries that volume - nil whenever there is nothing to copy from.
+// otherEngineWith returns the other engine if it is installed, ready and has
+// volume, or nil.
 func otherEngineWith(ctx context.Context, e *engine.Engine, volume string) *engine.Engine {
 	name, err := engine.Other(e.Name())
 	if err != nil || !engine.IsInstalled(name) {
@@ -264,7 +260,6 @@ func mcpConfigPath(agent config.Agent) (string, error) {
 	return p, nil
 }
 
-// agentLabels renders one line per agent for the pickers.
 func agentLabels(agents []config.Agent) []string {
 	labels := make([]string, 0, len(agents))
 	for _, a := range agents {
@@ -310,9 +305,8 @@ func selectMode(a config.Agent) (config.Mode, error) {
 func resolveSelection(
 	agents []config.Agent, arg string, forceMenu bool,
 ) (config.Agent, config.Mode, error) {
-	// A named agent still takes the saved mode, as long as it is that agent's:
-	// the menu names one on every run, and asking for the mode again each time
-	// would make the saved selection unreachable from there.
+	// A named agent still takes the saved mode if it is that agent's. The menu
+	// names the agent on every run.
 	if !forceMenu {
 		if s, ok := config.LoadSelection(); ok {
 			if a, m, ok := config.FindSelection(agents, s); ok && (arg == "" || arg == a.Name) {

@@ -31,7 +31,7 @@ func updateCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			// Agents the user never ran have no image; cjx run builds those lazily.
+			// cjx run builds the image of an agent that never ran.
 			var todo []config.Agent
 			var untouched []string
 			for _, a := range agents {
@@ -52,7 +52,7 @@ func updateCmd() *cobra.Command {
 				}
 				rebuilt = append(rebuilt, a.Name)
 			}
-			// --no-cache rebuilds leave the superseded images dangling; reclaim them.
+			// --no-cache rebuilds leave the old images dangling.
 			image.PruneDangling(ctx, e)
 			fmt.Printf("\nUpdate complete for %s.\n", e.Name())
 			if len(rebuilt) > 0 {

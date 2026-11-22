@@ -92,8 +92,7 @@ func importHome(cmd *cobra.Command, file, volume string) error {
 	return nil
 }
 
-// chooseArchive browses for the directory the archives are in and lists the ones
-// it holds; the file picker itself takes directories only.
+// chooseArchive asks for a directory and then for an archive in it.
 func chooseArchive() (string, error) {
 	cwd, err := os.Getwd()
 	if err != nil {

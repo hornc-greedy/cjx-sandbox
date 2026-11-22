@@ -21,23 +21,19 @@ const runCmdName = "run"
 // menuEnds marks a command after which the menu does not come back.
 const menuEnds = "cjx.menu-ends"
 
-// menuShows marks a command whose output belongs in the menu rather than on the
-// screen behind it: it reports and returns, so there is nothing to watch while
-// it runs and everything to read once it is done.
+// menuShows marks a command whose output the menu shows on a screen of its own.
 const menuShows = "cjx.menu-shows"
 
-// A menu is the bare-cjx command chooser. Its engine survives a command and the
-// return to the list, so a switch holds for the whole session.
+// A menu is the command chooser of a bare cjx. Its engine holds for the whole
+// session.
 type menu struct {
-	// engine is empty when no runtime is installed at all; otherwise it is the
-	// one the next command runs on, and the list shows it.
+	// engine is empty when no runtime is installed.
 	engine string
 }
 
-// newMenu starts on CJX_ENGINE, else the engine saved from the last menu, else
-// the one Detect would pick, each only if it is installed. With no runtime at
-// all it stays empty: cjx then passes no --engine and Detect keeps its own
-// message.
+// newMenu starts on CJX_ENGINE, else the saved engine, else the first installed
+// one. With no runtime installed it passes no --engine, so Detect reports the
+// error.
 func newMenu() *menu {
 	found := engine.Installed()
 	if len(found) == 0 {
@@ -53,8 +49,7 @@ func newMenu() *menu {
 	return &menu{engine: name}
 }
 
-// argv is the command line the menu stands in for. The engine rides along so a
-// choice made once holds for every command in the session.
+// argv returns the command line the menu stands for.
 func (m *menu) argv(name, agent string, picked []string, values map[string][]string) []string {
 	args := commandArgs(name, picked, values)
 	if agent != "" {
@@ -66,8 +61,7 @@ func (m *menu) argv(name, agent string, picked []string, values map[string][]str
 	return append([]string{"--engine", m.engine}, args...)
 }
 
-// chooseEngine offers the runtimes that are actually installed; there is nothing
-// useful cjx could do with one that is not.
+// chooseEngine offers the installed runtimes and saves the choice.
 func (m *menu) chooseEngine() error {
 	found := engine.Installed()
 	i, err := ui.Pick("Engine", found)
@@ -106,7 +100,7 @@ func (m *menu) choose(root *cobra.Command) ([]string, *cobra.Command, error) {
 		}
 		cmd := cmds[i]
 		agent, err := agentFor(cmd)
-		// Walking out of a question goes back to the command list, not out of cjx.
+		// Leaving a question returns to the command list.
 		if errors.Is(err, ui.ErrAborted) {
 			continue
 		}
@@ -124,8 +118,7 @@ func (m *menu) choose(root *cobra.Command) ([]string, *cobra.Command, error) {
 	}
 }
 
-// agentFor asks which coding agent a run starts, so the menu offers the tools
-// before the flags. Every other command takes no agent.
+// agentFor asks which agent a run starts. Other commands take no agent.
 func agentFor(cmd *cobra.Command) (string, error) {
 	if cmd.Name() != runCmdName {
 		return "", nil
@@ -144,8 +137,7 @@ func agentFor(cmd *cobra.Command) (string, error) {
 	return agents[i].Name, nil
 }
 
-// offered lists the commands worth putting in a menu, in the order they were
-// registered: cobra's own help and completion entries are not among them.
+// offered returns the commands of the menu in registration order.
 func offered(root *cobra.Command) []*cobra.Command {
 	var cmds []*cobra.Command
 	for _, c := range root.Commands() {
@@ -156,9 +148,9 @@ func offered(root *cobra.Command) []*cobra.Command {
 	return cmds
 }
 
-// askFlags offers the command's own switches as a checklist and asks for any
-// flag it cannot run without. Optional flags that take a value are left to the
-// command line: a menu has no sensible list of answers for them.
+// askFlags offers the command's switches as a checklist and asks for each
+// required flag. It leaves out optional flags that take a value, since a menu
+// has no list of answers for them.
 func askFlags(cmd *cobra.Command, current string) (
 	picked []string, values map[string][]string, err error,
 ) {
@@ -187,10 +179,8 @@ func askFlags(cmd *cobra.Command, current string) (
 	return chooseFlags(cmd.Name(), flags, values)
 }
 
-// chooseFlags shows the flags as a list of things to do: space answers the line
-// under the cursor - a switch goes on or off, a directory flag opens its paths -
-// and Enter runs the command. The list comes back with the cursor where it was,
-// so a second directory is one space away.
+// chooseFlags shows the flags as a checklist. Space toggles a switch or opens
+// the paths of a directory flag. Enter runs the command.
 func chooseFlags(name string, flags []*pflag.Flag, values map[string][]string) (
 	[]string, map[string][]string, error,
 ) {
@@ -217,9 +207,8 @@ func chooseFlags(name string, flags []*pflag.Flag, values map[string][]string) (
 	}
 }
 
-// optionLines is one line per flag. A switch is ticked when it is on, a directory
-// flag when it holds paths - and then it shows the paths rather than its usage,
-// because that is what changes while you work.
+// optionLines returns one line per flag. A directory flag with paths shows them
+// instead of its usage.
 func optionLines(flags []*pflag.Flag, on map[string]bool, values map[string][]string) []string {
 	width := 0
 	for _, f := range flags {
@@ -243,9 +232,6 @@ func optionLines(flags []*pflag.Flag, on map[string]bool, values map[string][]st
 	return out
 }
 
-// switchedOn is what the user turned on, in the order the flags are declared.
-// Only switches get here: chooseFlags sends a directory flag to its own list
-// instead, and it reaches the command line as its paths.
 func switchedOn(flags []*pflag.Flag, on map[string]bool) []string {
 	var out []string
 	for _, f := range flags {
@@ -256,9 +242,7 @@ func switchedOn(flags []*pflag.Flag, on map[string]bool) []string {
 	return out
 }
 
-// askDir is the directory flag's own list: it browses, takes a typed path, or
-// takes one back out again. Browsing and typing are two lines rather than a menu
-// of their own, so adding a directory stays two keystrokes.
+// askDir lets the user browse for a directory, type one, or remove one from f.
 func askDir(f *pflag.Flag, values map[string][]string) error {
 	_, usage := pflag.UnquoteUsage(f)
 	i, err := ui.Pick("--"+f.Name+"  "+usage, dirActions(f, values))
@@ -286,8 +270,6 @@ func askDir(f *pflag.Flag, values map[string][]string) error {
 	return nil
 }
 
-// dirActions is what that list says: the two ways in, every path already in -
-// running one takes it out - and the way back with nothing changed.
 func dirActions(f *pflag.Flag, values map[string][]string) []string {
 	out := make([]string, 0, 3+len(values[f.Name]))
 	out = append(out, "browse the tree", "type the path")
@@ -301,8 +283,8 @@ func dirActions(f *pflag.Flag, values map[string][]string) []string {
 // fixed set of values.
 const flagChoices = "cjx_choices"
 
-// askRequired asks for a flag the command cannot run without: a flag with fixed
-// values is a list, any other one a typed answer.
+// askRequired asks for the value of a required flag, from a list if it has
+// fixed choices.
 func askRequired(f *pflag.Flag, current string) (string, error) {
 	_, usage := pflag.UnquoteUsage(f)
 	choices := f.Annotations[flagChoices]
@@ -317,8 +299,8 @@ func askRequired(f *pflag.Flag, current string) (string, error) {
 	return choices[i], nil
 }
 
-// otherFirst puts the value this session is not on under the cursor: copying
-// into the engine you are already running is the rarer half of the question.
+// otherFirst moves current to the end. Copying into the engine already in use
+// is the rarer choice.
 func otherFirst(choices []string, current string) []string {
 	out := make([]string, 0, len(choices))
 	for _, c := range choices {
@@ -334,16 +316,13 @@ func otherFirst(choices []string, current string) []string {
 	return out
 }
 
-// takesDirectory reports whether cobra was told the flag names a directory. The
-// annotation is the one MarkFlagDirname sets, so the flag says what it wants and
-// the menu needs no list of its own.
+// takesDirectory reports whether the flag was marked with MarkFlagDirname.
 func takesDirectory(f *pflag.Flag) bool {
 	_, ok := f.Annotations[cobra.BashCompSubdirsInDir]
 	return ok
 }
 
-// huh renders a label as one string, so the columns are padded here rather than
-// left to a tab the form would print verbatim.
+// pad pads s with spaces to width. huh prints a tab verbatim.
 func pad(s string, width int) string {
 	for len(s) < width {
 		s += " "
@@ -361,15 +340,13 @@ func nameWidth(cmds []*cobra.Command) int {
 	return w
 }
 
-// isRequired reports whether cobra was told the command cannot run without the
-// flag; cobra records that as an annotation rather than a field.
+// isRequired reports whether the flag was marked with MarkFlagRequired.
 func isRequired(f *pflag.Flag) bool {
 	return len(f.Annotations[cobra.BashCompOneRequiredFlag]) > 0 &&
 		f.Annotations[cobra.BashCompOneRequiredFlag][0] == "true"
 }
 
-// commandArgs assembles what the user chose into the command line they did not
-// have to type. Switches are passed as bare flags, values as --name value.
+// commandArgs returns the command line for the chosen switches and values.
 func commandArgs(name string, picked []string, values map[string][]string) []string {
 	args := []string{name}
 	for _, p := range picked {

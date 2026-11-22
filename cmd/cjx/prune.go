@@ -50,7 +50,7 @@ func pruneCmd() *cobra.Command {
 }
 
 // pruneVolumes offers to delete home volumes no agent or mode maps to. Nothing
-// is preselected: a home volume carries the agent login, settings and history.
+// is preselected, since a home volume holds the agent login.
 func pruneVolumes(e *engine.Engine, agents []config.Agent) error {
 	known := config.KnownVolumes(agents)
 	var orphans []ui.Option

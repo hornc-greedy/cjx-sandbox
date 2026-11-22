@@ -60,16 +60,14 @@ func configMenu() error {
 		case 4:
 			return nil
 		}
-		// Leaving a submenu returns to this one; only a real failure ends the command.
+		// Leaving a submenu returns to this menu.
 		if err := ui.IgnoreUserAbort(err); err != nil {
 			return err
 		}
 	}
 }
 
-// builtinHosts collects the allowlist of every mode, sorted and without
-// repeats, so the allowlist editor can reject an entry that would collide with
-// one of them.
+// builtinHosts returns the allowlist hosts of every mode, sorted and unique.
 func builtinHosts(agents []config.Agent) []string {
 	var hosts []string
 	for _, a := range agents {
@@ -238,7 +236,6 @@ func configSummary(
 	), "\n")
 }
 
-// Marks a path cjx would read but that nothing has written yet.
 func describePath(path string) string {
 	if _, err := os.Stat(path); err != nil {
 		return path + " (not created yet)"

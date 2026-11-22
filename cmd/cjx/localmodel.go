@@ -11,8 +11,8 @@ import (
 	"github.com/hornc-greedy/cjx-sandbox/internal/ui"
 )
 
-// localModel is the model a mode with a model flag runs: the one saved for it,
-// or one picked from what the server on its first local port offers.
+// localModel returns the model saved for m, or one the user picks from the
+// server on its first local port.
 func localModel(ctx context.Context, a config.Agent, m config.Mode, choose bool) (string, error) {
 	if saved := config.SavedModel(a, m); saved != "" && !choose {
 		fmt.Printf("Using model %s (run with --select to change)\n", saved)

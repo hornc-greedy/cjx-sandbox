@@ -27,7 +27,6 @@ func main() {
 	}
 }
 
-// newRoot wires the command tree.
 func newRoot() *cobra.Command {
 	root := &cobra.Command{
 		Use:           "cjx",
@@ -37,8 +36,7 @@ func newRoot() *cobra.Command {
 		Version:       Version,
 	}
 	root.CompletionOptions.DisableDefaultCmd = true
-	// Registration order is the order, in the menu and in --help alike: daily
-	// first, then occasional, and the two you run once or regret at the end.
+	// The menu and --help keep the registration order.
 	cobra.EnableCommandSorting = false
 	root.PersistentFlags().String("engine", os.Getenv("CJX_ENGINE"),
 		"container runtime to use: `podman|docker` (default: podman if installed)")
@@ -47,28 +45,26 @@ func newRoot() *cobra.Command {
 	return root
 }
 
-// Split out from main so the deferred signal-handler cleanup runs before exit.
+// run is separate from main so its deferred calls run before os.Exit.
 func run() error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
-	// Bare `cjx` on a terminal asks what to do; redirected or in CI it prints the
-	// help cobra would have printed, so scripts see no menu they cannot answer.
+	// Only a terminal gets the menu. Scripts and CI get the cobra help.
 	if len(os.Args) > 1 || !ui.Interactive() {
 		return newRoot().ExecuteContext(ctx)
 	}
 
 	m := newMenu()
 	for {
-		// A fresh tree each round: cobra keeps the flag values of the last run.
+		// cobra keeps the flag values of the last run.
 		root := newRoot()
 		args, cmd, err := m.choose(root)
 		if err != nil {
 			return ui.IgnoreUserAbort(err)
 		}
 		root.SetArgs(args)
-		// A command that only reports is read on a screen of its own, the way
-		// cjx config shows what it would load - not scrolled off behind the menu.
+		// A command that only reports shows its output on a screen of its own.
 		var report bytes.Buffer
 		_, shows := cmd.Annotations[menuShows]
 		if shows {
@@ -88,12 +84,10 @@ func run() error {
 	}
 }
 
-// openEngine picks the runtime for this command and refuses early if cjx cannot
-// drive it, so no command gets halfway before the engine turns out unusable.
+// openEngine returns the engine for cmd and fails early if cjx cannot drive it.
 func openEngine(cmd *cobra.Command) (*engine.Engine, error) {
 	name, _ := cmd.Flags().GetString("engine")
-	// The flag defaults to CJX_ENGINE, so an empty name means neither said
-	// anything and the last choice from the menu decides.
+	// The flag defaults to CJX_ENGINE. If both are empty, the last menu choice decides.
 	if name == "" {
 		name = config.SavedEngine()
 	}

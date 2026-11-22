@@ -12,8 +12,8 @@ import (
 	"github.com/hornc-greedy/cjx-sandbox/internal/ui"
 )
 
-// modeSecrets reads the stored value of every credential the mode names, and
-// asks for one that is not stored yet.
+// modeSecrets returns the value of every credential m names. It asks for a
+// value that is not stored yet.
 func modeSecrets(m config.Mode) ([]firewall.Secret, error) {
 	secrets := make([]firewall.Secret, 0, len(m.Credentials))
 	for _, c := range m.Credentials {
@@ -55,7 +55,7 @@ func askCredential(c config.Credential) (string, error) {
 	return v, nil
 }
 
-// modeCredentials is every credential some mode names, once each, in order.
+// modeCredentials returns every credential the modes name, once each, in order.
 func modeCredentials(agents []config.Agent) []config.Credential {
 	var out []config.Credential
 	for _, a := range agents {
@@ -108,8 +108,8 @@ func credentialsMenu(creds []config.Credential) error {
 	return nil
 }
 
-// netrcSecrets turns every login of the netrc file into an HTTP Basic
-// authorization the firewall adds on the way to its host.
+// netrcSecrets turns every netrc login into a Basic Authorization header for
+// its host.
 func netrcSecrets() ([]firewall.Secret, error) {
 	logins, shared, err := config.Logins()
 	if err != nil {

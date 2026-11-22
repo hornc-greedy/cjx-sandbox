@@ -25,9 +25,8 @@ func statusCmd() *cobra.Command {
 			}
 			w := tabwriter.NewWriter(cmd.OutOrStdout(), 0, 0, 2, ' ', 0)
 			defer func() { _ = w.Flush() }()
-			// Every row below is one engine's store, and the other engine's is a
-			// separate one. Without this line "missing" reads as a defect rather
-			// than as "not built over here".
+			// Each engine has its own store. Without this row "missing" reads as
+			// a defect.
 			_, _ = fmt.Fprintf(w, "Engine\t%s\t\n", e.Name())
 			imgSizes := e.ImageSizes()
 			rows := []struct {

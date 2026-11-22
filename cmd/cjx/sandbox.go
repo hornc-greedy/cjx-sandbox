@@ -16,7 +16,7 @@ import (
 	"github.com/hornc-greedy/cjx-sandbox/internal/image"
 )
 
-// agentNameClaude is special-cased: --add-dir is Claude-specific.
+// agentNameClaude is the only agent that takes --add-dir.
 const agentNameClaude = "claude"
 
 const (
@@ -74,8 +74,7 @@ func resolveAddDirs(dirs []string) ([]string, error) {
 	return out, nil
 }
 
-// allowlistFor is every host the agent may reach. That is its own, its mode's and
-// those a credential is meant for.
+// allowlistFor returns the hosts of the agent, its mode and its credentials.
 func allowlistFor(a config.Agent, m config.Mode) []string {
 	hosts := slices.Clone(a.AllowHosts)
 	hosts = append(hosts, m.AllowHosts...)
@@ -85,8 +84,8 @@ func allowlistFor(a config.Agent, m config.Mode) []string {
 	return hosts
 }
 
-// hostEnv is the part of the host environment the agent's env_prefixes forward.
-// A variable a credential fills with its placeholder is left out.
+// hostEnv returns the host variables that match the agent's env_prefixes,
+// except those a credential sets.
 func hostEnv(a config.Agent, m config.Mode) []string {
 	var out []string
 	for _, kv := range os.Environ() {
@@ -105,8 +104,8 @@ func hostEnv(a config.Agent, m config.Mode) []string {
 	return out
 }
 
-// terminalEnv names the host terminal, so an agent picks colors and clickable
-// links as it would outside the sandbox.
+// terminalEnv returns the variables that name the host terminal, so an agent
+// picks colors and links as it would outside the sandbox.
 func terminalEnv() []string {
 	var out []string
 	for _, name := range []string{
@@ -121,8 +120,8 @@ func terminalEnv() []string {
 	return out
 }
 
-// A sandboxRun is one agent invocation. The paths and names are all strings, so
-// a struct literal is what keeps them from being swapped at the call site.
+// A sandboxRun is one agent invocation. Named fields keep its strings from
+// being swapped at the call site.
 type sandboxRun struct {
 	runOpts
 	Agent       config.Agent
@@ -133,9 +132,8 @@ type sandboxRun struct {
 	CACert      string   // host CA certificate to trust, empty without credentials
 }
 
-// caInSandbox is where the agent finds the firewall's CA certificate, and
-// caBundleInSandbox the system's CAs together with it, which the entrypoint
-// writes at start.
+// caInSandbox holds the firewall CA certificate. caBundleInSandbox holds it
+// with the system CAs. The entrypoint writes the bundle at start.
 const (
 	caInSandbox       = "/tmp/cjx-ca.pem"
 	caBundleInSandbox = "/tmp/cjx-ca-bundle.pem"
@@ -172,13 +170,12 @@ func buildRunArgs(e *engine.Engine, r sandboxRun) []string {
 	if a.NeedsUserns {
 		args = append(args, e.UserNamespaceArgs()...)
 	}
-	// Never let the runtime inject proxy variables of its own; cjx points them at
-	// the session's Squid below, or blanks them.
+	// cjx sets or blanks the proxy variables itself.
 	args = append(args, e.NoProxyInjectArgs()...)
 	if r.MCPPath != "" {
 		args = append(args, "-v", e.BindMount(r.MCPPath, "/tmp/cjx-mcp.json", "ro"))
 	}
-	// Shared relabel: an --add-dir path may be mounted by more than one session.
+	// More than one session may mount an --add-dir path.
 	for _, d := range r.addDirs {
 		args = append(args, "-v", e.SharedBindMount(d, d, mountMode))
 	}
@@ -201,7 +198,7 @@ func buildRunArgs(e *engine.Engine, r sandboxRun) []string {
 		args = append(args, "-e", c.Env+"="+config.CredentialPlaceholder)
 	}
 	if r.CACert != "" {
-		// Shared relabel: every session of a credential mode mounts the same file.
+		// Every session of a credential mode mounts the same file.
 		args = append(args, "-v", e.SharedBindMount(r.CACert, caInSandbox, "ro"),
 			"-e", "NODE_EXTRA_CA_CERTS="+caInSandbox)
 		// curl, git, Python and Go read one bundle instead of adding to theirs.
@@ -217,7 +214,7 @@ func buildRunArgs(e *engine.Engine, r sandboxRun) []string {
 	} else {
 		args = append(args, a.Binary)
 		args = append(args, m.Args...)
-		// --add-dir is Claude-specific; other agents just get the mount.
+		// Other agents only get the mount.
 		if a.Name == agentNameClaude {
 			for _, d := range r.addDirs {
 				args = append(args, "--add-dir", d)

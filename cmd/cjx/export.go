@@ -58,11 +58,11 @@ func exportHome(cmd *cobra.Command, volume, file string) error {
 			return err
 		}
 	}
-	// Refuse rather than overwrite: the archive it would replace is someone's backup.
+	// An existing archive may be someone's backup.
 	if _, err := os.Stat(file); err == nil {
 		return fmt.Errorf("%s exists; pass --file to write somewhere else", file)
 	}
-	// tar comes from the base image, the same one the volume's agent runs on.
+	// The base image provides tar.
 	if err := image.EnsureBase(ctx, e); err != nil {
 		return err
 	}
@@ -84,8 +84,8 @@ func exportHome(cmd *cobra.Command, volume, file string) error {
 	return nil
 }
 
-// archivePath asks which directory to write the archive into. Without a terminal
-// to ask on it lands in the working directory, so a script needs no --file.
+// archivePath asks which directory to write the archive into. Without a
+// terminal it uses the working directory.
 func archivePath(volume string) (string, error) {
 	name := volume + archiveSuffix
 	cwd, err := os.Getwd()

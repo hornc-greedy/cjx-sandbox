@@ -47,7 +47,7 @@ func installSelf() error {
 		fmt.Printf("cjx already at %s\n", dst)
 		return nil
 	}
-	// 0o755: ~/.local/bin convention; user-bin dirs are world-traversable.
+	// User bin directories are world-traversable by convention.
 	if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil { //nolint:gosec
 		return err
 	}
@@ -55,9 +55,8 @@ func installSelf() error {
 	if err != nil {
 		return err
 	}
-	// Write beside the target and rename: overwriting a binary that is currently
-	// running fails with ETXTBSY, and a failed write must not leave the user with
-	// no cjx at all.
+	// Overwriting a running binary fails with ETXTBSY. The rename also keeps the
+	// old cjx if the write fails.
 	tmp := dst + ".new"
 	if err := os.WriteFile(tmp, data, 0o755); err != nil { //nolint:gosec // executable
 		return err

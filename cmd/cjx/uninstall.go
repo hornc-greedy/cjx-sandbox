@@ -25,8 +25,7 @@ func uninstallCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			// Ask before destroying anything: a prompt that fails here must not
-			// leave the images gone and the binary still installed.
+			// Ask first, so a failed prompt removes nothing.
 			volumes := e.Names(engine.Volume, config.VolumePrefix)
 			picked, err := uninstallTargets(volumes)
 			if errors.Is(err, ui.ErrAborted) {
@@ -90,7 +89,7 @@ const (
 )
 
 // uninstallTargets asks what to delete beyond images, containers and networks.
-// Nothing is preselected: every entry here destroys user data.
+// Nothing is preselected, since every entry destroys user data.
 func uninstallTargets(volumes []string) ([]string, error) {
 	opts := []ui.Option{
 		{Label: "Cache directory   " + config.CacheDir(), Value: uninstallState},

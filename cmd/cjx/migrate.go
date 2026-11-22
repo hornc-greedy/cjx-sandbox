@@ -25,17 +25,15 @@ func migrateCmd() *cobra.Command {
 	cmd.Flags().StringVar(&to, "to", "",
 		"`engine` to copy the home volumes into: podman or docker")
 	_ = cmd.MarkFlagRequired("to")
-	// Tells the menu to offer the two engines instead of an empty input field.
+	// The menu offers the two engines as a list.
 	_ = cmd.Flags().SetAnnotation("to", flagChoices, []string{engine.Podman, engine.Docker})
 	return cmd
 }
 
-// migrateHomes copies the home volumes you pick into the other engine, in
-// whichever direction you are going and however often.
+// migrateHomes copies the picked home volumes into the engine named by to.
 func migrateHomes(cmd *cobra.Command, to string) error {
 	ctx := cmd.Context()
-	// Examine the source before probing the target: with nothing to copy, the
-	// answer is that, not how to install the target engine.
+	// With nothing to copy, a missing target engine does not matter.
 	from, err := engine.Other(to)
 	if err != nil {
 		return err
@@ -90,8 +88,7 @@ func migrateHomes(cmd *cobra.Command, to string) error {
 		return err
 	}
 
-	// tar lives in the base image, and the target needs that image to run cjx at
-	// all, so building it here costs the user nothing they would not pay later.
+	// tar is in the base image, which the target needs to run cjx anyway.
 	if err := image.EnsureBase(ctx, source); err != nil {
 		return fmt.Errorf("%s: %w", source.Name(), err)
 	}
@@ -101,13 +98,12 @@ func migrateHomes(cmd *cobra.Command, to string) error {
 
 	w := tabwriter.NewWriter(cmd.OutOrStdout(), 0, 0, 2, ' ', 0)
 	for _, v := range picked {
-		// Removed rather than unpacked over: the tar would leave whatever the
-		// target holds beside it and hand the agent two logins at once.
+		// Unpacking over the old volume would leave two logins side by side.
 		if onTarget[v] {
 			target.Remove(engine.Volume, v)
 		}
-		// The target volume starts as the image's own /home/agent and the tar is
-		// unpacked over it, so a dotfile the source had deleted reappears.
+		// The new volume starts as the image's /home/agent. A dotfile the source
+		// deleted reappears.
 		if err := target.EnsureHomeVolume(ctx, v, image.Base); err != nil {
 			_ = w.Flush()
 			return err
@@ -124,8 +120,7 @@ func migrateHomes(cmd *cobra.Command, to string) error {
 	return nil
 }
 
-// chooseVolumes offers every home volume the source has and returns the ticked
-// ones.
+// chooseVolumes asks which of the source home volumes to copy.
 func chooseVolumes(volumes []string, onTarget map[string]bool, target string) ([]string, error) {
 	if !ui.Interactive() {
 		return nil, errors.New("migrate needs a terminal to ask which volumes to copy")
@@ -135,8 +130,7 @@ func chooseVolumes(volumes []string, onTarget map[string]bool, target string) ([
 		migrateOptions(volumes, onTarget, target))
 }
 
-// migrateOptions labels a volume the target already has with what copying does
-// to it, so the answer is in the line being ticked.
+// migrateOptions marks each volume the target already has as replaced.
 func migrateOptions(volumes []string, onTarget map[string]bool, target string) []ui.Option {
 	options := make([]ui.Option, 0, len(volumes))
 	for _, v := range volumes {
@@ -149,7 +143,7 @@ func migrateOptions(volumes []string, onTarget map[string]bool, target string) [
 	return options
 }
 
-// confirmReplace asks once for the volumes that are about to be thrown away.
+// confirmReplace asks once before it replaces volumes on the target.
 func confirmReplace(picked []string, onTarget map[string]bool, target string) (bool, error) {
 	n := 0
 	for _, v := range picked {
