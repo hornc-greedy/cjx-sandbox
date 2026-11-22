@@ -129,6 +129,12 @@ the value, so two credentials on the same header but different hosts never
 overwrite each other. Both rules also require `proto HTTPS`, so plain HTTP and the
 CONNECT Squid sends to a parent proxy never get a value.
 
+A CONNECT that `http_access` denies is bumped as well. On a bumping port Squid
+serves every error that way, before it checks the `ssl_bump` rules. It answers
+`200 Connection established`, completes TLS with a certificate made from the
+host name alone and sends its `403` page through the tunnel. It never contacts
+the denied host.
+
 The values never touch the session directory or a command line. `RunDetached`
 passes `CJX_CA` (the CA from `EnsureCA`, under `~/.config/cjx/ca/`) and
 `CJX_CREDENTIALS` as `-e NAME` and sets them in the engine's own environment.
