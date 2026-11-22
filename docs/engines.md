@@ -58,8 +58,24 @@ names another, and asks before it unpacks over an existing one. The archive's
 files win, anything it does not carry stays. End a running session before
 importing, since the agent has that volume mounted.
 
-[CONTRIBUTING.md](../CONTRIBUTING.md#editing-a-home-archive) shows how to change an
-archive by hand before importing it.
+## Editing a home archive
+
+A home archive from `cjx export` is a plain gzipped tar, so you can unpack it,
+change what you like, and pack it again - on Linux and macOS alike:
+
+```bash
+mkdir home && tar -xzf cjx-home-claude-subscription.tar.gz -C home
+# edit under home/
+cd home && COPYFILE_DISABLE=1 tar -czf ../cjx-home-claude-subscription.tar.gz .
+```
+
+Two details decide whether the result imports. Pack **from inside** the unpacked
+directory, with the trailing `.`: the entries have to be relative to the home
+root, and `tar -czf archive.tar.gz home` would put everything under
+`/home/agent/home/`. And keep the file named after its volume, or name the volume
+yourself with `cjx import archive.tar.gz --volume cjx-home-claude-subscription`.
+`COPYFILE_DISABLE=1` is the macOS part: without it bsdtar packs its `._*`
+attribute files, which then land in the volume.
 
 ## MicroVM
 
