@@ -136,3 +136,26 @@ root, and `tar -czf archive.tar.gz home` would put everything under
 yourself with `cjx import archive.tar.gz --volume cjx-home-claude-subscription`.
 `COPYFILE_DISABLE=1` is the macOS part: without it bsdtar packs its `._*`
 attribute files, which then land in the volume.
+
+### MicroVM
+
+`--vm` adds the runtime and two annotations to the agent's `run`:
+
+- `--runtime=krun` makes crun start the container through libkrun. `krun` is
+  crun with the libkrun handler always on, so a host without libkrun fails the
+  run. The annotation `run.oci.handler=krun` would let a runtime that lacks the
+  handler start a plain container instead.
+- `krun.cpus` sizes the VM from the agent's CPU limit. crun takes the VM's
+  memory from `--memory` on its own.
+- `krun.use_passt=1` gives the VM a network interface through passt and a
+  loopback of its own. Without passt libkrun relays every guest socket to the
+  container's network, and a listener on port 0, as Go's `httptest` opens,
+  cannot be reached.
+
+The image, the home volume and the session network are the same as without
+`--vm`, so nothing is rebuilt, and Squid keeps running as a plain container.
+Under Docker `runAgent` refuses `--vm` before it asks the engine for anything.
+
+The socket relay, TSI, is crun's default. `krun.use_passt` is its documented
+alternative, and passt is the network Podman gives rootless containers, so on
+the network a `--vm` run behaves like one without it.
