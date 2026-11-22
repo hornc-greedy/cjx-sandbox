@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
+	"slices"
 
 	"github.com/hornc-greedy/cjx-sandbox/internal/config"
 	"github.com/hornc-greedy/cjx-sandbox/internal/engine"
@@ -103,6 +104,14 @@ func runSandbox(ctx context.Context, e *engine.Engine, arg string, opts runOpts)
 	}
 
 	config.SaveSelection(agent, mode)
+
+	if mode.ModelFlag != "" {
+		model, err := localModel(ctx, agent, mode, opts.selectMenu)
+		if err != nil {
+			return err
+		}
+		mode.Args = append(slices.Clone(mode.Args), mode.ModelFlag, model)
+	}
 
 	// Asked before the image builds, so nobody waits through a build for a prompt.
 	secrets, err := modeSecrets(mode)

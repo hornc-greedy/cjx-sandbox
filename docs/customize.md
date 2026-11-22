@@ -159,6 +159,12 @@ name = "claude"
 For codex the same works with `args = ["-c", "model_provider=ollama"]`. A
 variable a credential fills with its placeholder keeps the placeholder.
 
+`model_flag` hands the agent a model from the server on the mode's first local
+port. On the first run cjx lists the models the server offers, the same list
+`ollama list` shows, and puts the one you pick after the flag, such as
+`model_flag = "--model"` for Claude Code. Later runs take the saved model, and
+`cjx run --select` asks again.
+
 ## Extend the allowlist
 
 Built-in hosts of the selected agent are merged in automatically. The `allowlist` file is for extras you actually need. Most setups need just the npm registry so `npx`-launched MCP servers can fetch their packages:

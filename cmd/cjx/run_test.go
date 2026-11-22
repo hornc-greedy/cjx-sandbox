@@ -404,6 +404,7 @@ allow_hosts = ["api.example.com"]
   name = "Local"
   volume = "fixture-local"
   local_ports = [11434]
+  model_flag = "-m"
 `
 	if err := os.WriteFile(config.Path(config.LocalAgentsFile), []byte(local), 0o600); err != nil {
 		t.Fatal(err)
@@ -577,6 +578,7 @@ func TestRunAgentStopsOnAMissingCredential(t *testing.T) {
 func TestRunAgentReachesLocalModelsThroughPasta(t *testing.T) {
 	runFixture(t)
 	selectFixtureMode(t, "Local")
+	saveFixtureModel(t, "lfm2.5:8b")
 	c := enginetest.Fake(t, "image inspect --format=>sha256:1"+
 		";logs=>Accepting HTTP Socket connections at conn13"+
 		";port=>127.0.0.1:41929")
@@ -591,6 +593,7 @@ func TestRunAgentReachesLocalModelsThroughPasta(t *testing.T) {
 		"--network pasta:--splice-only,-T,41929,-T,11434 --dns=none " +
 			"--sysctl=net.ipv6.conf.all.disable_ipv6=1",
 		"-e HTTPS_PROXY ",
+		"fixture -m lfm2.5:8b",
 	} {
 		if !strings.Contains(sandbox, want) {
 			t.Errorf("missing %q in %s", want, sandbox)
@@ -620,6 +623,31 @@ func TestRunAgentRefusesLocalPortsUnderDocker(t *testing.T) {
 	if after := c.All(); len(after) > before {
 		t.Errorf("the engine was asked for something anyway: %v", after[before:])
 	}
+}
+
+// Without a terminal to pick on, a mode with a model flag and no saved model
+// stops before anything is built.
+func TestRunAgentStopsWithoutALocalModel(t *testing.T) {
+	runFixture(t)
+	selectFixtureMode(t, "Local")
+	c := enginetest.Fake(t, "")
+	err := runAgent(t.Context(), mustEngine(t), "", runOpts{})
+	if err == nil || !strings.Contains(err.Error(), "no model chosen") {
+		t.Fatalf("runAgent = %v, want the missing model named", err)
+	}
+	if slices.ContainsFunc(c.All(), func(s string) bool { return strings.HasPrefix(s, "build") }) {
+		t.Errorf("an image was built anyway: %v", c.All())
+	}
+}
+
+func saveFixtureModel(t *testing.T, model string) {
+	t.Helper()
+	agents, err := config.LoadAgents()
+	if err != nil {
+		t.Fatal(err)
+	}
+	a, m, _ := config.FindSelection(agents, config.Selection{Agent: "fixture", Mode: "Local"})
+	config.SaveModel(a, m, model)
 }
 
 func selectFixtureMode(t *testing.T, mode string) {
