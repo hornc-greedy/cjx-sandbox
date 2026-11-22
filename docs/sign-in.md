@@ -1,0 +1,37 @@
+# Signing in
+
+Each agent signs in on its own first start, and the login lands in that mode's
+home volume - every later run starts signed in.
+
+**Claude Code** opens Anthropic's browser OAuth by itself and walks you through
+it. `/login` inside Claude repeats it whenever you want.
+
+**pi.dev** signs in with `/login`, which is also where you pick the provider. Its
+browser callback cannot reach into the sandbox, so pi asks you to paste the final
+redirect URL or the authorization code back into it. The sign-in link is long and
+wraps over several lines. Ctrl+X copies it through your terminal's clipboard where
+the terminal supports OSC 52. Otherwise copy it by hand and take out the spaces the
+line breaks leave behind. The firewall lets the
+subscriptions from OpenAI (ChatGPT), Anthropic (Claude) and GitHub Copilot
+through. Another provider needs its hosts in the
+[allowlist](customize.md#extend-the-allowlist).
+
+**codex** signs in with a device code, since its browser callback cannot reach
+into the sandbox either. Turn on device code login once in your ChatGPT security
+settings, then start codex with `cjx run codex`, pick *Sign in with Device Code*,
+open the link it prints in your browser and enter the code.
+
+If device code login is not available to you, OpenAI's
+[fallback](https://learn.chatgpt.com/docs/auth) is to sign in to codex on your
+host and copy its `~/.codex/auth.json` over. A codex that keeps the login in your
+OS keyring writes that file only with `cli_auth_credentials_store = "file"` in its
+`config.toml`. `--add-dir` mounts your host `~/.codex` into the sandbox at the
+same path, read-only:
+
+```bash
+cjx run codex --shell --add-dir ~/.codex
+mkdir -p ~/.codex && cp /path/to/your/home/.codex/auth.json ~/.codex/
+```
+
+Inside the sandbox `~` is the agent's home, so the second line names your host
+path in full. Type `exit` afterwards. Later runs of `cjx run codex` start signed in.

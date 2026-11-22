@@ -28,6 +28,7 @@ archives:
     files:
       - README.md
       - CONTRIBUTING.md
+      - docs/**/*
       - LICENSE
       - NOTICE
       - examples/**/*

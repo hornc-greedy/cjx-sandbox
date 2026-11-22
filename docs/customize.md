@@ -1,0 +1,80 @@
+# Customize
+
+Everything user-facing lives in `~/.config/cjx/`:
+
+```
+~/.config/cjx/
+|-- agents.local.toml       Optional: agents of your own, or more modes for a built-in one
+|-- allowlist               Extra firewall hostnames beyond the agent defaults
+\-- mcp-server/             Applied to agents with mcp = true
+    |-- mcp.json            Optional: MCP servers (tools your agent can use)
+    \-- Containerfile       Optional: extra container layer for those tools
+```
+
+`cjx config` edits the allowlist and `mcp.json` for you and validates what you type. A hostname with a port, a duplicate, or one that overlaps an entry Squid would see in the same session - your own or an agent built-in - is rejected before Squid ever sees it. `agents.local.toml` stays a hand-edited file.
+
+cjx never overwrites these without asking. The agents themselves are built into cjx, so every release brings its changes along. `agents.local.toml` only adds to them. An `[[agent]]` with a new name is added whole, and for a built-in agent it takes `[[agent.mode]]` blocks only. The built-in modes stay as they are, so a mode of your own needs a name of its own and a home volume of its own. Install, hosts and limits of a built-in agent stay with the release, so an old copy of them can never hold back a fix.
+
+## Add an agent
+
+Add to `~/.config/cjx/agents.local.toml`. The block below is an illustrative template, not a working agent - replace the install URL and adjust env/allowlist for the real agent you want to add:
+
+```toml
+[[agent]]
+name = "acme"                                               # used for image/volume names; must match [a-zA-Z0-9][a-zA-Z0-9_.-]*
+display = "Acme Agent"                                      # human-readable label in the cjx run menu
+binary = "acme"                                             # command run inside the container
+install = "curl -fsSL https://example.invalid/install.sh | bash"  # replace with the agent's real installer
+env_prefixes = ["ACME_"]                                    # host env vars with these prefixes are forwarded into the container
+allow_hosts = ["api.example.invalid"]                       # firewall allowlist hosts (CONNECT-only, port 443)
+
+  [[agent.mode]]
+  name = "default"                                          # mode name (required)
+  display = "Default"                                       # mode label
+  volume = "acme-default"                                   # per-mode home volume (cjx-home-acme-default); required
+```
+
+The agent image is built lazily on the first `cjx run acme`. `cjx update` only rebuilds agents whose images already exist, so a never-run agent stays unbuilt until you run it.
+
+## Add a mode to a built-in agent
+
+Name the agent and give only its modes. The block below adds a second Claude Code login with a home volume of its own.
+
+```toml
+[[agent]]
+name = "claude"
+
+  [[agent.mode]]
+  name = "Work"
+  display = "Anthropic Subscription (work)"
+  volume = "claude-work"
+```
+
+Keys cjx does not know are refused by name rather than ignored - a misspelled `allow_host` would otherwise leave you with a firewall that quietly blocks more than you meant.
+
+## Extend the allowlist
+
+Built-in hosts of the selected agent are merged in automatically. The `allowlist` file is for extras you actually need. Most setups need just the npm registry so `npx`-launched MCP servers can fetch their packages:
+
+```
+registry.npmjs.org
+```
+
+`*.example.com` matches subdomains and the apex. The firewall accepts `CONNECT` on port 443 only - no plain HTTP, no other ports.
+
+## Add MCP servers
+
+[MCP servers](https://modelcontextprotocol.io/) are tools your agent can call (file readers, browsers, shell wrappers ...). Drop a `mcp.json` into `~/.config/cjx/mcp-server/`:
+
+```json
+{
+  "mcpServers": {
+    "playwright": {
+      "command": "npx",
+      "args": ["@playwright/mcp", "--headless"]
+    }
+  }
+}
+```
+
+The `mcp-server/` layer is opt-in per agent: set `mcp = true` on an agent (the built-in `claude` already does). Agents without it, such as pi.dev and codex, skip the layer entirely, so it's never built for them. For Claude Code the entrypoint adds the servers in `mcp.json` to `~/.claude.json` on every `cjx run` through `claude mcp add-json` (idempotent, preserves OAuth credentials). Another agent with `mcp = true` gets the container layer only. For browser-based MCP servers, also drop a `Containerfile` next to it that installs the runtime - see `examples/mcp-server/` for a ready-made Playwright + Chrome-DevTools setup. Copy both files into your `~/.config/cjx/mcp-server/` and run `cjx update`.
