@@ -510,7 +510,8 @@ func TestLoadAgentsHasCodex(t *testing.T) {
 		t.Fatalf("codex has %d mode(s), want Subscription first", len(codex.Modes))
 	}
 	if local := codex.Modes[1]; local.Name != "Local" ||
-		!slices.Equal(local.Args, []string{"-c", "model_provider=ollama"}) {
+		!slices.Equal(local.Args, []string{"-c", "model_provider=ollama"}) ||
+		local.ModelFlag != "-m" {
 		t.Errorf("codex Local mode = %+v", local)
 	}
 	// codex runs its commands in bubblewrap, which Docker denies the namespace for.

@@ -92,15 +92,15 @@ allow_hosts = [
   display = "ChatGPT Subscription"
   volume = "codex-subscription"
 
-  # codex's own Ollama provider, against the user's Ollama. --oss would download
-  # gpt-oss:20b for a run without -m, so the model comes from model in
-  # ~/.codex/config.toml.
+  # codex's own Ollama provider. Its /model lists only OpenAI's models, so cjx
+  # asks for one at start. --oss would download gpt-oss:20b instead.
   [[agent.mode]]
   name = "Local"
   display = "Local models"
   volume = "codex-local"
   local_ports = [11434]
   args = ["-c", "model_provider=ollama"]
+  model_flag = "-m"
 
 [[agent]]
 name = "opencode"
