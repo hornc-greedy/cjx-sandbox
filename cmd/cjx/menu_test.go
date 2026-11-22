@@ -5,9 +5,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/hornc-greedy/cjx-sandbox/internal/engine"
-	"github.com/hornc-greedy/cjx-sandbox/internal/engine/enginetest"
-
 	"github.com/spf13/cobra"
 	"github.com/spf13/pflag"
 )
@@ -225,36 +222,14 @@ func TestSwitchedOnKeepsDeclarationOrder(t *testing.T) {
 	}
 }
 
-// The engine row lists what is there, and the choice rides along as --engine so
-// every command in the session sees it.
-func TestMenuEngineListsWhatIsInstalled(t *testing.T) {
-	enginetest.Fake(t, "")
-	m := newMenu()
-	if m.engine != engine.Podman {
-		t.Errorf("the menu starts on %q, want %q", m.engine, engine.Podman)
+// The menu hands its answers on as a command line, with the agent as run's
+// positional argument.
+func TestArgv(t *testing.T) {
+	if args := argv("status", "", nil, nil); !slices.Equal(args, []string{"status"}) {
+		t.Errorf("status got extra arguments: %v", args)
 	}
-	if got := engine.Installed(); !slices.Equal(got, []string{engine.Podman, engine.Docker}) {
-		t.Errorf("Installed = %v, want both, most preferred first", got)
-	}
-
-	m.engine = engine.Docker
-	if args := m.argv("status", "", nil, nil); !slices.Equal(args,
-		[]string{"--engine", "docker", "status"}) {
-		t.Errorf("the choice did not reach the command: %v", args)
-	}
-	if args := (&menu{}).argv("status", "", nil, nil); !slices.Equal(args, []string{"status"}) {
-		t.Errorf("without a runtime cjx still passes an engine: %v", args)
-	}
-
-	// The agent the menu asked for rides along as run's positional argument.
-	if args := (&menu{}).argv("run", "codex", []string{"rw"}, nil); !slices.Equal(args,
+	if args := argv("run", "codex", []string{"rw"}, nil); !slices.Equal(args,
 		[]string{"run", "--rw", "codex"}) {
 		t.Errorf("the chosen agent did not reach run: %v", args)
-	}
-
-	// Nothing installed: no row, and no --engine, so Detect keeps its own message.
-	t.Setenv("PATH", t.TempDir())
-	if empty := newMenu(); empty.engine != "" {
-		t.Errorf("with no runtime the menu names %q", empty.engine)
 	}
 }

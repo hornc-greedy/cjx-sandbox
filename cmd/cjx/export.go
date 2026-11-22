@@ -80,7 +80,7 @@ func exportHome(cmd *cobra.Command, volume, file string) error {
 	if err := f.Close(); err != nil {
 		return err
 	}
-	fmt.Printf("Wrote %s from %s on %s.\n", file, volume, e.Name())
+	fmt.Printf("Wrote %s from %s.\n", file, volume)
 	return nil
 }
 
@@ -107,11 +107,11 @@ func archivePath(volume string) (string, error) {
 func chooseVolume(e *engine.Engine, volume, title string) (string, error) {
 	volumes := e.Names(engine.Volume, config.VolumePrefix)
 	if len(volumes) == 0 {
-		return "", fmt.Errorf("%s has no cjx home volumes", e.Name())
+		return "", errors.New("no cjx home volumes")
 	}
 	if volume != "" {
 		if !slices.Contains(volumes, volume) {
-			return "", fmt.Errorf("%s has no home volume %q", e.Name(), volume)
+			return "", fmt.Errorf("no home volume %q", volume)
 		}
 		return volume, nil
 	}

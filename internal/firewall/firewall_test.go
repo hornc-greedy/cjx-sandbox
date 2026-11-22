@@ -114,15 +114,12 @@ func TestWriteSessionAllowlist(t *testing.T) {
 // containers it names live in one store. Without the engine in the key, a run
 // under one engine would drop the other's state and orphan its containers.
 func TestSessionNamesCarryTheEngine(t *testing.T) {
-	e, err := engine.Detect(t.Context(), engine.Podman)
-	if err != nil {
-		t.Fatalf("Detect: %v", err)
-	}
+	e := engine.New()
 	a := config.Agent{Name: "claude"}
 	m := config.Mode{Name: "subscription"}
 	key := newSessionKey(e, a, m, 42)
 	for _, got := range []string{key.container(), key.agentContainer(), key.network(), key.dir()} {
-		if !strings.Contains(got, engine.Podman+"-claude-subscription-42") {
+		if !strings.Contains(got, "podman-claude-subscription-42") {
 			t.Errorf("%q does not carry engine, agent, mode and pid", got)
 		}
 	}
@@ -134,18 +131,15 @@ func TestSessionNamesCarryTheEngine(t *testing.T) {
 func TestPruneDeadSessionsSkipsTheOtherEngine(t *testing.T) {
 	t.Setenv("XDG_CACHE_HOME", t.TempDir())
 	root := filepath.Join(config.CacheDir(), "firewall")
-	foreign := filepath.Join(root, engine.Docker+"-claude-subscription-42")
+	foreign := filepath.Join(root, "docker-claude-subscription-42")
 	if err := os.MkdirAll(foreign, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	mine := filepath.Join(root, engine.Podman+"-claude-subscription-43")
+	mine := filepath.Join(root, "podman-claude-subscription-43")
 	if err := os.MkdirAll(mine, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	e, err := engine.Detect(t.Context(), engine.Podman)
-	if err != nil {
-		t.Fatalf("Detect: %v", err)
-	}
+	e := engine.New()
 	pruneDeadSessions(e)
 	if _, err := os.Stat(foreign); err != nil {
 		t.Errorf("the other engine's session was reclaimed: %v", err)

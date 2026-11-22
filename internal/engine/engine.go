@@ -37,13 +37,12 @@ type Engine struct {
 	userNamespace  []string // run flags that let the container create a user namespace
 	buildFlags     []string
 
-	hostUIDInContainer  bool // container processes carry the host uid unchanged
-	attachesAllNetworks bool // takes every --network on the run line, not one
-	krun                bool // crun can start a container in a libkrun microVM
-	pasta               bool // has the pasta network mode, which reaches the host's loopback
-	machineBacked       bool // runs containers in a VM whose clock can drift
-	selinuxLabel        bool // relabels bind mounts, so they need a :z/:Z suffix
+	machineBacked bool // runs containers in a VM whose clock can drift
+	selinuxLabel  bool // relabels bind mounts, so they need a :z/:Z suffix
 }
+
+// New returns Podman, the runtime cjx drives.
+func New() *Engine { return podman() }
 
 func podman() *Engine {
 	return &Engine{
@@ -63,35 +62,9 @@ func podman() *Engine {
 		identity:      []string{"--userns", "keep-id:uid=1000,gid=1000"},
 		// --format docker keeps a Containerfile's SHELL (pipefail), which OCI drops.
 		// --http-proxy=false stops podman injecting its machine config into builds.
-		buildFlags:          []string{"--format", "docker", "--http-proxy=false"},
-		attachesAllNetworks: true,
-		krun:                true,
-		pasta:               true,
-		machineBacked:       true,
-		selinuxLabel:        true,
-	}
-}
-
-// docker returns the Docker fields that do not depend on what the daemon
-// reports. newDocker fills in the rest.
-func docker() *Engine {
-	return &Engine{
-		bin:        "docker",
-		installURL: "https://docs.docker.com/engine/install/",
-		// Docker has no --replace, rm timeout, build format switch or --http-proxy.
-		defaultNetwork: "bridge",
-		imageIDTmpl:    "{{.ID}}",
-		subnetTmpl:     "{{range .IPAM.Config}}{{.Subnet}} {{end}}",
-		noNewPrivs:     "no-new-privileges:true",
-		pullNewer:      "--pull",
-		existsVerb:     "inspect",
-		networkFlags:   []string{"--internal"},
-		// A rootful daemon runs the container process under the uid it is given,
-		// so the host uid reaches the container as itself.
-		hostUIDInContainer: true,
-		// The default seccomp profile denies CLONE_NEWUSER to a container without
-		// CAP_SYS_ADMIN, and Docker takes the filter off whole or not at all.
-		userNamespace: []string{"--security-opt=seccomp=unconfined"},
+		buildFlags:    []string{"--format", "docker", "--http-proxy=false"},
+		machineBacked: true,
+		selinuxLabel:  true,
 	}
 }
 
@@ -130,10 +103,6 @@ func (e *Engine) IdentityArgs() []string { return e.identity }
 // Rootless Podman containers already have theirs, so they get no flags.
 func (e *Engine) UserNamespaceArgs() []string { return e.userNamespace }
 
-// SupportsPasta reports whether cjx can start a container in the pasta network
-// mode.
-func (e *Engine) SupportsPasta() bool { return e.pasta }
-
 // PublishedPort is the host port a container's TCP port is published on.
 func (e *Engine) PublishedPort(ctx context.Context, container string, port int) (int, error) {
 	out, err := exec.CommandContext(ctx, e.bin,
@@ -148,9 +117,6 @@ func (e *Engine) PublishedPort(ctx context.Context, container string, port int) 
 	}
 	return strconv.Atoi(hostPort)
 }
-
-// SupportsVM reports whether cjx can start a container in a microVM here.
-func (e *Engine) SupportsVM() bool { return e.krun }
 
 // VMArgs hand the container to libkrun, a microVM with a kernel of its own and
 // cpus vCPUs. crun sizes its memory from --memory. With ownNetwork the VM gets a
@@ -222,8 +188,7 @@ func (e *Engine) NetworkSubnets(ctx context.Context, name string) ([]string, err
 // cjx sets them itself, to the session's Squid.
 func (e *Engine) NoProxyInjectArgs() []string { return e.noProxyInject }
 
-// ProxyArgs name the proxy variables of the container. Set explicitly, they also
-// win over the values Docker would take from ~/.docker/config.json.
+// ProxyArgs name the proxy variables of the container.
 func (e *Engine) ProxyArgs() []string {
 	// Everything beyond localhost goes through Squid.
 	return []string{"-e", "HTTP_PROXY", "-e", "HTTPS_PROXY", "-e", "NO_PROXY=localhost,127.0.0.1"}
@@ -330,7 +295,6 @@ func (e *Engine) Output(ctx context.Context, args ...string) ([]byte, error) {
 
 // Exists reports whether the named image, volume, network or container is there.
 func (e *Engine) Exists(kind Object, name string) bool {
-	// Stdout stays unset to discard what docker inspect prints.
 	return exec.Command(e.bin, string(kind), e.existsVerb, name).Run() == nil
 }
 
@@ -354,9 +318,6 @@ func (e *Engine) Remove(kind Object, name string) {
 func (e *Engine) RunDetached(
 	ctx context.Context, name string, networks, args, secrets []string,
 ) error {
-	if len(e.replaceFlag) == 0 {
-		e.Remove(Container, name)
-	}
 	env := make([]string, 0, 2*len(secrets)+len(args))
 	for _, kv := range secrets {
 		key, _, _ := strings.Cut(kv, "=")
@@ -368,11 +329,6 @@ func (e *Engine) RunDetached(
 	if err := c.Run(); err != nil {
 		return fmt.Errorf("start %s: %w", name, err)
 	}
-	for _, n := range e.connectNetworks(networks) {
-		if err := e.Run(ctx, "network", "connect", n, name); err != nil {
-			return fmt.Errorf("connect %s to %s: %w", name, n, err)
-		}
-	}
 	return nil
 }
 
@@ -381,23 +337,10 @@ func (e *Engine) detachedArgs(name string, networks, args []string) []string {
 	full = append(full, "run", "-d")
 	full = append(full, e.replaceFlag...)
 	full = append(full, "--name", name)
-	for _, n := range e.runNetworks(networks) {
+	for _, n := range networks {
 		full = append(full, "--network", n)
 	}
 	return append(full, args...)
-}
-
-// runNetworks returns the networks the run line attaches. Podman takes all of
-// them there. Docker takes one and needs a network connect for each other.
-func (e *Engine) runNetworks(networks []string) []string {
-	if e.attachesAllNetworks || len(networks) == 0 {
-		return networks
-	}
-	return networks[:1]
-}
-
-func (e *Engine) connectNetworks(networks []string) []string {
-	return networks[len(e.runNetworks(networks)):]
 }
 
 // Logs returns the last n lines a container wrote, stdout and stderr merged.
@@ -466,7 +409,7 @@ func (e *Engine) namesFrom(listArgs []string, prefix string) []string {
 	return names
 }
 
-// listArgs holds the listings Podman and Docker share for each kind.
+// listArgs holds the listing for each kind.
 func listArgs(kind Object) []string {
 	switch kind {
 	case Image:
@@ -523,63 +466,4 @@ func (e *Engine) InspectIP(ctx context.Context, container, network string) (stri
 		return "", fmt.Errorf("no IP for %s on %s", container, network)
 	}
 	return ip, nil
-}
-
-// The uid and gid the container images give the agent user.
-const (
-	agentUID = 1000
-	agentGID = 1000
-)
-
-// needsHomeChown reports whether a fresh home volume would come out owned by
-// someone the agent is not. Podman's keep-id maps any host uid onto 1000, so it
-// never does.
-func (e *Engine) needsHomeChown(uid, gid int) bool {
-	return e.hostUIDInContainer && (uid != agentUID || gid != agentGID)
-}
-
-// EnsureHomeVolume hands the home volume to the invoking user. It skips a
-// runtime that maps the user itself and a volume the agent can already write.
-func (e *Engine) EnsureHomeVolume(ctx context.Context, name, image string) error {
-	return e.ensureHomeVolume(ctx, name, image, os.Getuid(), os.Getgid())
-}
-
-func (e *Engine) ensureHomeVolume(ctx context.Context, name, image string, uid, gid int) error {
-	if !e.needsHomeChown(uid, gid) {
-		return nil
-	}
-	if e.Exists(Volume, name) && e.homeIsWritable(ctx, name, image) {
-		return nil
-	}
-	owner := strconv.Itoa(uid) + ":" + strconv.Itoa(gid)
-	out, err := e.Output(ctx, chownVolumeArgs(name, image, owner)...)
-	if err != nil {
-		return fmt.Errorf("chown volume %s to %s: %w\n%s", name, owner, err, out)
-	}
-	return nil
-}
-
-// homeIsWritable reports whether the agent's user can write the volume.
-func (e *Engine) homeIsWritable(ctx context.Context, name, image string) bool {
-	_, err := e.Output(ctx, writableArgs(name, image, e.identity)...)
-	return err == nil
-}
-
-func writableArgs(volume, image string, identity []string) []string {
-	args := make([]string, 0, 9+len(identity))
-	args = append(args, "run", "--rm")
-	args = append(args, identity...)
-	return append(args, "-v", volume+":/home/agent",
-		"--entrypoint", "test", image, "-w", "/home/agent")
-}
-
-// chownVolumeArgs lets the mount create the volume, which copies /home/agent
-// into it. A separate volume create would outlive a failed chown and leave an
-// empty volume that EnsureHomeVolume then skips.
-func chownVolumeArgs(volume, image, owner string) []string {
-	return []string{
-		"run", "--rm", "--user", "0:0",
-		"--entrypoint", "chown", "-v", volume + ":/home/agent", image,
-		"-R", owner, "/home/agent",
-	}
 }

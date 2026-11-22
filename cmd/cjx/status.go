@@ -25,9 +25,6 @@ func statusCmd() *cobra.Command {
 			}
 			w := tabwriter.NewWriter(cmd.OutOrStdout(), 0, 0, 2, ' ', 0)
 			defer func() { _ = w.Flush() }()
-			// Each engine has its own store. Without this row "missing" reads as
-			// a defect.
-			_, _ = fmt.Fprintf(w, "Engine\t%s\t\n", e.Name())
 			imgSizes := e.ImageSizes()
 			rows := []struct {
 				label, name string

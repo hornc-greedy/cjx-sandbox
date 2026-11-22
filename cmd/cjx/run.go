@@ -63,9 +63,6 @@ type runOpts struct {
 }
 
 func runAgent(ctx context.Context, e *engine.Engine, arg string, opts runOpts) error {
-	if opts.vm && !e.SupportsVM() {
-		return fmt.Errorf("--vm needs podman, not %s", e.Name())
-	}
 	if opts.noFirewall {
 		if err := confirmNoFirewall(); err != nil {
 			return err
@@ -92,12 +89,6 @@ func runSandbox(ctx context.Context, e *engine.Engine, arg string, opts runOpts)
 	agent, mode, err := resolveSelection(agents, arg, opts.selectMenu)
 	if err != nil {
 		return err
-	}
-
-	// Refused before it is saved, so the next run does not pick it again.
-	if len(mode.LocalPorts) > 0 && !e.SupportsPasta() {
-		return fmt.Errorf("mode %s reaches local model servers through pasta, "+
-			"which needs podman, not %s", mode.Name, e.Name())
 	}
 
 	config.SaveSelection(agent, mode)
@@ -131,12 +122,6 @@ func runSandbox(ctx context.Context, e *engine.Engine, arg string, opts runOpts)
 	}
 
 	if err := ensureImages(ctx, e, agent); err != nil {
-		return err
-	}
-
-	// Otherwise Docker creates the volume owned by the image's uid, not the
-	// agent's.
-	if err := e.EnsureHomeVolume(ctx, config.VolumeName(agent, mode), image.Base); err != nil {
 		return err
 	}
 

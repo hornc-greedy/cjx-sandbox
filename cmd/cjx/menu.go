@@ -4,12 +4,10 @@ import (
 	"errors"
 	"fmt"
 	"maps"
-	"os"
 	"slices"
 	"strings"
 
 	"github.com/hornc-greedy/cjx-sandbox/internal/config"
-	"github.com/hornc-greedy/cjx-sandbox/internal/engine"
 	"github.com/hornc-greedy/cjx-sandbox/internal/ui"
 
 	"github.com/spf13/cobra"
@@ -25,64 +23,22 @@ const menuEnds = "cjx.menu-ends"
 // menuShows marks a command whose output the menu shows on a screen of its own.
 const menuShows = "cjx.menu-shows"
 
-// A menu is the command chooser of a bare cjx. Its engine holds for the whole
-// session.
-type menu struct {
-	// engine is empty when no runtime is installed.
-	engine string
-}
-
-// newMenu starts on CJX_ENGINE, else the saved engine, else the first installed
-// one. With no runtime installed it passes no --engine, so Detect reports the
-// error.
-func newMenu() *menu {
-	found := engine.Installed()
-	if len(found) == 0 {
-		return &menu{}
-	}
-	name := os.Getenv("CJX_ENGINE")
-	if !slices.Contains(found, name) {
-		name = config.SavedEngine()
-	}
-	if !slices.Contains(found, name) {
-		name = found[0]
-	}
-	return &menu{engine: name}
-}
-
 // argv returns the command line the menu stands for.
-func (m *menu) argv(name, agent string, picked []string, values map[string][]string) []string {
+func argv(name, agent string, picked []string, values map[string][]string) []string {
 	args := commandArgs(name, picked, values)
 	if agent != "" {
 		args = append(args, agent)
 	}
-	if m.engine == "" {
-		return args
-	}
-	return append([]string{"--engine", m.engine}, args...)
+	return args
 }
 
-// chooseEngine offers the installed runtimes and saves the choice.
-func (m *menu) chooseEngine() error {
-	found := engine.Installed()
-	i, err := ui.Pick("Engine", found)
-	if err != nil {
-		return err
-	}
-	m.engine = found[i]
-	config.SaveEngine(m.engine)
-	return nil
-}
-
-func (m *menu) choose(root *cobra.Command) ([]string, *cobra.Command, error) {
+// choose asks for a command and its flags and returns the command line.
+func choose(root *cobra.Command) ([]string, *cobra.Command, error) {
 	cmds := offered(root)
 	for {
-		labels := make([]string, 0, len(cmds)+2)
+		labels := make([]string, 0, len(cmds)+1)
 		for _, c := range cmds {
 			labels = append(labels, pad(c.Name(), nameWidth(cmds))+c.Short)
-		}
-		if m.engine != "" {
-			labels = append(labels, pad("engine", nameWidth(cmds))+m.engine)
 		}
 		labels = append(labels, "Quit")
 
@@ -92,12 +48,6 @@ func (m *menu) choose(root *cobra.Command) ([]string, *cobra.Command, error) {
 		}
 		if i == len(labels)-1 {
 			return nil, nil, ui.ErrAborted
-		}
-		if i == len(cmds) {
-			if err := m.chooseEngine(); err != nil && !errors.Is(err, ui.ErrAborted) {
-				return nil, nil, err
-			}
-			continue
 		}
 		cmd := cmds[i]
 		agent, err := agentFor(cmd)
@@ -115,7 +65,7 @@ func (m *menu) choose(root *cobra.Command) ([]string, *cobra.Command, error) {
 		if err != nil {
 			return nil, nil, err
 		}
-		return m.argv(cmd.Name(), agent, picked, values), cmd, nil
+		return argv(cmd.Name(), agent, picked, values), cmd, nil
 	}
 }
 

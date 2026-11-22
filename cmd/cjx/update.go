@@ -54,7 +54,7 @@ func updateCmd() *cobra.Command {
 			}
 			// --no-cache rebuilds leave the old images dangling.
 			image.PruneDangling(ctx, e)
-			fmt.Printf("\nUpdate complete for %s.\n", e.Name())
+			fmt.Println("\nUpdate complete.")
 			if len(rebuilt) > 0 {
 				fmt.Printf("Rebuilt: %s\n", strings.Join(rebuilt, ", "))
 			}

@@ -42,7 +42,7 @@ func pruneCmd() *cobra.Command {
 				}
 			}
 			if removed == 0 {
-				fmt.Printf("No orphan agent images under %s.\n", e.Name())
+				fmt.Println("No orphan agent images.")
 			}
 			return pruneVolumes(e, agents)
 		},

@@ -6,12 +6,11 @@ import (
 	"path/filepath"
 )
 
-// A Selection is what the last run was made of: agent, mode and the engine it
-// ran on, and the local model each mode with a model flag ran last.
+// A Selection is what the last run was made of: agent and mode, and the local
+// model each mode with a model flag ran last.
 type Selection struct {
 	Agent  string            `json:"agent"`
 	Mode   string            `json:"mode"`
-	Engine string            `json:"engine,omitempty"`
 	Models map[string]string `json:"models,omitempty"` // by agent/mode
 }
 
@@ -50,23 +49,12 @@ func LoadSelection() (Selection, bool) {
 	return s, true
 }
 
-// SaveSelection records the choice, leaving the remembered engine alone.
+// SaveSelection records the choice, leaving the remembered models alone.
 func SaveSelection(a Agent, m Mode) {
 	s := readSelection()
 	s.Agent, s.Mode = a.Name, m.Name
 	writeSelection(s)
 }
-
-// SaveEngine records the runtime to use when neither a flag nor CJX_ENGINE names
-// one.
-func SaveEngine(name string) {
-	s := readSelection()
-	s.Engine = name
-	writeSelection(s)
-}
-
-// SavedEngine is that runtime, "" when none was ever chosen.
-func SavedEngine() string { return readSelection().Engine }
 
 // SaveModel records the local model mode m of agent a runs with.
 func SaveModel(a Agent, m Mode, model string) {

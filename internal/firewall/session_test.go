@@ -226,9 +226,6 @@ func TestStartOnLoopbackViaMachine(t *testing.T) {
 
 func podmanEngine(t *testing.T) *engine.Engine {
 	t.Helper()
-	e, err := engine.Detect(t.Context(), engine.Podman)
-	if err != nil {
-		t.Fatal(err)
-	}
+	e := engine.New()
 	return e
 }

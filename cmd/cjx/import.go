@@ -80,15 +80,12 @@ func importHome(cmd *cobra.Command, file, volume string) error {
 	if err := image.EnsureBase(ctx, e); err != nil {
 		return err
 	}
-	if err := e.EnsureHomeVolume(ctx, volume, image.Base); err != nil {
-		return err
-	}
 	if err := ui.Spin("Restoring "+volume, func() error {
 		return engine.ImportVolume(ctx, e, volume, image.Base, f)
 	}); err != nil {
 		return err
 	}
-	fmt.Printf("Restored %s into %s on %s.\n", file, volume, e.Name())
+	fmt.Printf("Restored %s into %s.\n", file, volume)
 	return nil
 }
 

@@ -621,26 +621,6 @@ func TestRunAgentReachesLocalModelsThroughPasta(t *testing.T) {
 	}
 }
 
-// Local model servers need pasta, which Docker lacks, so the run stops before
-// anything is built.
-func TestRunAgentRefusesLocalPortsUnderDocker(t *testing.T) {
-	runFixture(t)
-	selectFixtureMode(t, "Local")
-	c := enginetest.Fake(t, "info --format=>name=seccomp,profile=builtin")
-	e, err := engine.Detect(t.Context(), engine.Docker)
-	if err != nil {
-		t.Fatal(err)
-	}
-	before := len(c.All())
-	err = runAgent(t.Context(), e, "", runOpts{})
-	if err == nil || !strings.Contains(err.Error(), "pasta") {
-		t.Fatalf("runAgent = %v, want the mode refused", err)
-	}
-	if after := c.All(); len(after) > before {
-		t.Errorf("the engine was asked for something anyway: %v", after[before:])
-	}
-}
-
 // Without a terminal to pick on, a mode with a model flag and no saved model
 // stops before anything is built.
 func TestRunAgentStopsWithoutALocalModel(t *testing.T) {
@@ -694,23 +674,6 @@ func TestRunAgentStopsBeforeTouchingTheEngine(t *testing.T) {
 	}
 }
 
-func TestRunAgentRefusesVMUnderDocker(t *testing.T) {
-	t.Setenv("HOME", t.TempDir())
-	c := enginetest.Fake(t, "info --format=>name=seccomp,profile=builtin")
-	e, err := engine.Detect(t.Context(), engine.Docker)
-	if err != nil {
-		t.Fatal(err)
-	}
-	before := len(c.All())
-	err = runAgent(t.Context(), e, "", runOpts{vm: true})
-	if err == nil || !strings.Contains(err.Error(), "--vm") {
-		t.Fatalf("runAgent = %v, want --vm refused", err)
-	}
-	if after := c.All(); len(after) > before {
-		t.Errorf("the engine was asked for something anyway: %v", after[before:])
-	}
-}
-
 func TestMcpConfigPath(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 	if got, err := mcpConfigPath(config.Agent{Mcp: false}); got != "" || err != nil {
@@ -733,39 +696,8 @@ func TestMcpConfigPath(t *testing.T) {
 
 func mustEngine(t *testing.T) *engine.Engine {
 	t.Helper()
-	e, err := engine.Detect(t.Context(), engine.Podman)
-	if err != nil {
-		t.Fatalf("Detect(%q): %v", engine.Podman, err)
-	}
+	e := engine.New()
 	return e
-}
-
-// An agent that creates a user namespace gets it from Docker only once the
-// seccomp filter is off. Every other agent keeps the filter.
-func TestBuildRunArgsLiftsDockerSeccompForAUserNamespace(t *testing.T) {
-	enginetest.Fake(t, "info --format=>name=seccomp,profile=builtin")
-	e, err := engine.Detect(t.Context(), engine.Docker)
-	if err != nil {
-		t.Fatal(err)
-	}
-	const unconfined = "--security-opt=seccomp=unconfined"
-	for _, tc := range []struct {
-		name  string
-		agent config.Agent
-		want  bool
-	}{
-		{"user namespace", config.Agent{Name: "codex", Binary: "codex", NeedsUserns: true}, true},
-		{"plain agent", config.Agent{Name: "claude", Binary: "claude"}, false},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			args := buildRunArgs(e, sandboxRun{
-				Agent: tc.agent, Mode: config.Mode{}, Workdir: "/cwd",
-			})
-			if got := slices.Contains(args, unconfined); got != tc.want {
-				t.Errorf("%s in args = %v, want %v: %v", unconfined, got, tc.want, args)
-			}
-		})
-	}
 }
 
 // A rootless Podman container has a user namespace already, so the agent that

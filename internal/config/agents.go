@@ -112,7 +112,7 @@ func KnownVolumes(agents []Agent) map[string]bool {
 	return known
 }
 
-// nameRE matches the container and volume names Podman and Docker accept.
+// nameRE matches the container and volume names Podman accepts.
 var nameRE = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9_.-]*$`)
 
 // envRE matches a POSIX environment variable name.

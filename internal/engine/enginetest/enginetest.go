@@ -26,18 +26,14 @@ func Main(m *testing.M) {
 	os.Exit(m.Run())
 }
 
-// Fake puts this test binary on PATH under both engine names, so every engine
-// command in the code under test lands in reply.
+// Fake puts this test binary on PATH as podman, so every engine command in the
+// code under test lands in reply.
 //
 // A script is "prefix=>output" rules separated by ";". The first rule whose
 // prefix matches the arguments wins. Its output is printed with "|" as the line
 // separator. An empty output makes the fake exit non-zero. Arguments matching
 // no rule succeed silently. A rule that never matches fails the test. The arrow
 // is two characters because a single "=" occurs inside engine arguments.
-//
-// A prefix may start with "podman " or "docker ", and then only that engine
-// answers it. "docker volume exists=>" says the volume is missing in Docker
-// while Podman still reports it.
 func Fake(t *testing.T, script string) *Calls {
 	t.Helper()
 	exe, err := os.Executable()
@@ -45,10 +41,8 @@ func Fake(t *testing.T, script string) *Calls {
 		t.Fatal(err)
 	}
 	dir := t.TempDir()
-	for _, name := range []string{"podman", "docker"} {
-		if err := os.Symlink(exe, filepath.Join(dir, name)); err != nil {
-			t.Fatal(err)
-		}
+	if err := os.Symlink(exe, filepath.Join(dir, "podman")); err != nil {
+		t.Fatal(err)
 	}
 	c := &Calls{path: filepath.Join(dir, "calls")}
 	t.Setenv("PATH", dir)
@@ -89,20 +83,10 @@ func (c *Calls) checkAllMatched(t *testing.T, script string) {
 			continue
 		}
 		prefix, _, _ := strings.Cut(rule, "=>")
-		_, prefix = scoped(prefix)
 		if !c.Got(prefix) {
 			t.Errorf("nothing asked the engine for %q; calls were %v", prefix, c.All())
 		}
 	}
-}
-
-// scoped splits an engine name off a rule prefix.
-func scoped(prefix string) (bin, rest string) {
-	name, rest, ok := strings.Cut(prefix, " ")
-	if ok && (name == "podman" || name == "docker") {
-		return name, rest
-	}
-	return "", prefix
 }
 
 func reply(script string) int {
@@ -118,13 +102,8 @@ func reply(script string) int {
 			_ = f.Close()
 		}
 	}
-	self := filepath.Base(os.Args[0])
 	for _, rule := range strings.Split(script, ";") {
 		prefix, out, _ := strings.Cut(rule, "=>")
-		bin, prefix := scoped(prefix)
-		if bin != "" && bin != self {
-			continue
-		}
 		if !strings.HasPrefix(args, prefix) {
 			continue
 		}

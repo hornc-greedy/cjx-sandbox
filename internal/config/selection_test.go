@@ -48,20 +48,6 @@ func TestSaveLoadSelection(t *testing.T) {
 		t.Errorf("loadSelection after save = %+v ok=%v", s, ok)
 	}
 
-	// The engine is remembered beside the selection, and neither overwrites the
-	// other: the menu switches engines without touching agent or mode.
-	SaveEngine("docker")
-	if got := SavedEngine(); got != "docker" {
-		t.Errorf("SavedEngine = %q, want docker", got)
-	}
-	SaveSelection(Agent{Name: "pi"}, Mode{Name: "default"})
-	if got := SavedEngine(); got != "docker" {
-		t.Errorf("saving a selection dropped the engine: %q", got)
-	}
-	if s, ok := LoadSelection(); !ok || s.Agent != "pi" {
-		t.Errorf("selection after the engine was saved: %+v ok=%v", s, ok)
-	}
-
 	// A malformed file is treated as absent, not an error.
 	if err := os.WriteFile(selectionPath(), []byte("{not json"), 0o600); err != nil {
 		t.Fatal(err)

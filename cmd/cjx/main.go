@@ -1,4 +1,4 @@
-// Command cjx runs a coding agent in a Podman or Docker sandbox.
+// Command cjx runs a coding agent in a Podman sandbox.
 package main
 
 import (
@@ -9,7 +9,6 @@ import (
 	"strings"
 	"syscall"
 
-	"github.com/hornc-greedy/cjx-sandbox/internal/config"
 	"github.com/hornc-greedy/cjx-sandbox/internal/engine"
 	"github.com/hornc-greedy/cjx-sandbox/internal/ui"
 
@@ -30,7 +29,7 @@ func main() {
 func newRoot() *cobra.Command {
 	root := &cobra.Command{
 		Use:           "cjx",
-		Short:         "Run a coding agent in a Podman or Docker sandbox",
+		Short:         "Run a coding agent in a Podman sandbox",
 		SilenceUsage:  true,
 		SilenceErrors: true,
 		Version:       Version,
@@ -38,8 +37,6 @@ func newRoot() *cobra.Command {
 	root.CompletionOptions.DisableDefaultCmd = true
 	// The menu and --help keep the registration order.
 	cobra.EnableCommandSorting = false
-	root.PersistentFlags().String("engine", os.Getenv("CJX_ENGINE"),
-		"container runtime to use: `podman|docker` (default: podman if installed)")
 	root.AddCommand(runCmd(), statusCmd(), configCmd(), updateCmd(),
 		pruneCmd(), exportCmd(), importCmd(), uninstallCmd(), installCmd())
 	return root
@@ -55,11 +52,10 @@ func run() error {
 		return newRoot().ExecuteContext(ctx)
 	}
 
-	m := newMenu()
 	for {
 		// cobra keeps the flag values of the last run.
 		root := newRoot()
-		args, cmd, err := m.choose(root)
+		args, cmd, err := choose(root)
 		if err != nil {
 			return ui.IgnoreUserAbort(err)
 		}
@@ -84,16 +80,8 @@ func run() error {
 	}
 }
 
-// openEngine returns the engine for cmd and fails early if cjx cannot drive it.
+// openEngine returns Podman and fails early if cjx cannot drive it.
 func openEngine(cmd *cobra.Command) (*engine.Engine, error) {
-	name, _ := cmd.Flags().GetString("engine")
-	// The flag defaults to CJX_ENGINE. If both are empty, the last menu choice decides.
-	if name == "" {
-		name = config.SavedEngine()
-	}
-	e, err := engine.Detect(cmd.Context(), name)
-	if err != nil {
-		return nil, err
-	}
+	e := engine.New()
 	return e, e.Ready(cmd.Context())
 }

@@ -74,8 +74,7 @@ func uninstallCmd() *cobra.Command {
 				_ = os.RemoveAll(config.Path())
 			}
 			removeSelf()
-			fmt.Printf("\nUninstall complete for %s. The other engine, if you use "+
-				"one, keeps its own images and volumes.\n", e.Name())
+			fmt.Println("\nUninstall complete.")
 			return nil
 		},
 	}
