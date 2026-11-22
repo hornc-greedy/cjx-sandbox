@@ -529,7 +529,7 @@ func (e *Engine) InspectIP(ctx context.Context, container, network string) (stri
 	tmpl := "{{(index .NetworkSettings.Networks " + strconv.Quote(network) + ").IPAddress}}"
 	out, err := exec.CommandContext(ctx, e.bin, "inspect", "--format", tmpl, container).Output()
 	if err != nil {
-		return "", err
+		return "", fmt.Errorf("inspect the IP of %s on %s: %w", container, network, err)
 	}
 	ip := strings.TrimSpace(string(out))
 	if ip == "" {

@@ -140,7 +140,7 @@ func (s *Session) startOnNetwork(ctx context.Context, p Policy) error {
 	}
 	ip, err := s.eng.InspectIP(ctx, s.container, s.network)
 	if err != nil {
-		return fmt.Errorf("inspect firewall IP: %w", err)
+		return err
 	}
 	s.proxyURL = "http://" + net.JoinHostPort(ip, "8080")
 	s.agentNetwork = []string{"--network", s.network}
