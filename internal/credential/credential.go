@@ -61,7 +61,7 @@ func Set(name, value string) (where string, err error) {
 
 // Delete removes the secret from the keyring and from the fallback file.
 func Delete(name string) error {
-	// A missing entry, or no keyring at all, leaves nothing to delete there.
+	// A missing entry or keyring leaves nothing to delete there.
 	_ = keyring.Delete(service, name)
 	if err := os.Remove(Path(name)); err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return err
