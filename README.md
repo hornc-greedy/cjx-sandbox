@@ -171,6 +171,12 @@ installed, and cjx remembers the choice for later runs. Redirected or in CI,
 | [Troubleshooting](docs/troubleshooting.md) | Error messages and what to do about them |
 | [CONTRIBUTING.md](CONTRIBUTING.md) | How cjx works inside and how to work on it |
 
+## Contributing
+
+Bug reports and pull requests are welcome. [CONTRIBUTING.md](CONTRIBUTING.md)
+covers the build, the tests, the commit format the release depends on, and how cjx
+is put together.
+
 ## License
 
 Apache License 2.0, see [LICENSE](LICENSE) and [NOTICE](NOTICE).
