@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -155,7 +156,7 @@ func TestStartOnLoopback(t *testing.T) {
 		";logs=>Accepting HTTP Socket connections at conn13"+
 		";port=>127.0.0.1:41929")
 	a, m := config.Agent{Name: "opencode"}, config.Mode{Name: "Local"}
-	s, err := Start(t.Context(), podmanEngine(t), a, m, Policy{LocalPorts: []int{11434}})
+	s, err := start(t.Context(), podmanEngine(t), a, m, Policy{LocalPorts: []int{11434}}, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -179,6 +180,42 @@ func TestStartOnLoopback(t *testing.T) {
 				!strings.Contains(call, "-e CJX_PROXY_AUTH ")) {
 			t.Errorf("Squid not on pasta with a loopback port and a password: %s", call)
 		}
+	}
+}
+
+// In a podman machine the model server sits on the user's loopback outside the
+// VM, so Squid passes it on and the agent's port leads to Squid.
+func TestStartOnLoopbackViaMachine(t *testing.T) {
+	t.Setenv("XDG_CACHE_HOME", t.TempDir())
+	t.Setenv("HOME", t.TempDir())
+	c := enginetest.Fake(t, "run -d=>ok"+
+		";logs=>Accepting HTTP Socket connections at conn13"+
+		";port cjx-firewall-podman-opencode-Local-"+strconv.Itoa(os.Getpid())+
+		" 11434/tcp=>127.0.0.1:40001"+
+		";port=>127.0.0.1:41929")
+	a, m := config.Agent{Name: "opencode"}, config.Mode{Name: "Local"}
+	p := Policy{LocalPorts: []int{11434}, Open: true}
+	s, err := start(t.Context(), podmanEngine(t), a, m, p, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer Stop(s)
+
+	want := []string{"--network", "pasta:-T,41929,-T,11434:40001"}
+	if got := s.AgentNetworkArgs(); !slices.Equal(got, want) {
+		t.Errorf("agent network = %q, want %q", got, want)
+	}
+	if !c.Got("run -d") || !slices.ContainsFunc(c.All(), func(call string) bool {
+		return strings.Contains(call, "-p 127.0.0.1::11434")
+	}) {
+		t.Errorf("the model port is not published: %v", c.All())
+	}
+	conf, err := os.ReadFile(filepath.Join(s.dir, "squid.conf"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(conf), "cache_peer host.containers.internal parent 11434") {
+		t.Errorf("Squid does not pass the model server on:\n%s", conf)
 	}
 }
 

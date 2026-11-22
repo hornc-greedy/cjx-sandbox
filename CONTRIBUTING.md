@@ -153,8 +153,14 @@ contains a user and a password made per session, which reach Squid as
 `CJX_PROXY_AUTH`. The entrypoint hashes the password with `openssl passwd -apr1`
 for `basic_ncsa_auth`, since every local process can reach that port. The agent's
 run line names only `HTTP_PROXY` and `HTTPS_PROXY`, and `RunInteractive` passes
-their values through the engine's environment. Under `--no-firewall` the agent's
-pasta keeps its tap device and leaves out `--splice-only`.
+their values through the engine's environment.
+
+On macOS a forward ends in the Podman machine, not on the Mac. There Squid also
+listens on each model port as an accelerator in front of
+`host.containers.internal`, which gvproxy maps to the Mac's 127.0.0.1. Those
+ports are published as well, and the agent's forward becomes
+`-T,<model port>:<published port>`. Under `--no-firewall` the agent's pasta keeps
+its tap device and leaves out `--splice-only`.
 
 ### How your uid reaches the container
 

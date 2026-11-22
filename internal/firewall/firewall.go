@@ -13,6 +13,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"time"
@@ -62,9 +63,17 @@ func sessionDir(e *engine.Engine, a config.Agent, m config.Mode, pid int) string
 
 // Start provisions the Squid container for one run and the way the agent
 // reaches it. A mode with local model ports runs on loopback, every other one
-// on a session network.
+// on a session network. A podman machine, as on macOS, reaches the user's
+// loopback through its gateway.
 func Start(
 	ctx context.Context, e *engine.Engine, a config.Agent, m config.Mode, p Policy,
+) (*Session, error) {
+	return start(ctx, e, a, m, p, runtime.GOOS == "darwin")
+}
+
+func start(
+	ctx context.Context, e *engine.Engine, a config.Agent, m config.Mode, p Policy,
+	viaMachine bool,
 ) (*Session, error) {
 	pid := os.Getpid()
 	pruneDeadSessions(e)
@@ -91,7 +100,7 @@ func Start(
 	}
 
 	if len(p.LocalPorts) > 0 {
-		err = s.startOnLoopback(ctx, p)
+		err = s.startOnLoopback(ctx, p, viaMachine)
 	} else {
 		s.network = sessionNetworkName(e, a, m, pid)
 		err = s.startOnNetwork(ctx, p)
@@ -141,8 +150,12 @@ func (s *Session) startOnNetwork(ctx context.Context, p Policy) error {
 // startOnLoopback runs Squid in the pasta network mode with its port on the
 // host's loopback. The agent gets no network of its own. pasta forwards only
 // Squid's port and the model servers' ports from its loopback to the host's.
-func (s *Session) startOnLoopback(ctx context.Context, p Policy) error {
-	if err := s.writeConfig(squidConfig(p, clients{}, DetectUpstreamProxy())); err != nil {
+func (s *Session) startOnLoopback(ctx context.Context, p Policy, viaMachine bool) error {
+	c := clients{}
+	if viaMachine {
+		c.machinePorts = p.LocalPorts
+	}
+	if err := s.writeConfig(squidConfig(p, c, DetectUpstreamProxy())); err != nil {
 		return err
 	}
 	secrets, err := containerSecrets(p.Secrets)
@@ -152,6 +165,9 @@ func (s *Session) startOnLoopback(ctx context.Context, p Policy) error {
 	password := rand.Text()
 	secrets = append(secrets, "CJX_PROXY_AUTH=cjx:"+password)
 	publish := []string{"-p", "127.0.0.1::8080"}
+	for _, port := range c.machinePorts {
+		publish = append(publish, "-p", fmt.Sprintf("127.0.0.1::%d", port))
+	}
 	if err := startFirewallContainer(ctx, s, []string{"pasta"}, publish, secrets); err != nil {
 		return err
 	}
@@ -164,7 +180,15 @@ func (s *Session) startOnLoopback(ctx context.Context, p Policy) error {
 	s.proxyURL = fmt.Sprintf("http://cjx:%s@127.0.0.1:%d", password, proxyPort)
 	forwards := []string{"-T", strconv.Itoa(proxyPort)}
 	for _, port := range p.LocalPorts {
-		forwards = append(forwards, "-T", strconv.Itoa(port))
+		target := strconv.Itoa(port)
+		if viaMachine {
+			hostPort, err := s.eng.PublishedPort(ctx, s.container, port)
+			if err != nil {
+				return err
+			}
+			target = fmt.Sprintf("%d:%d", port, hostPort)
+		}
+		forwards = append(forwards, "-T", target)
 	}
 	if p.Open {
 		s.agentNetwork = []string{"--network", "pasta:" + strings.Join(forwards, ",")}

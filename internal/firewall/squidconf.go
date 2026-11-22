@@ -20,6 +20,8 @@ type Policy struct {
 // clients says who may use a session's Squid.
 type clients struct {
 	subnets []string // the session network's; empty when Squid listens on loopback
+	// model server ports Squid passes on to the host of a podman machine
+	machinePorts []int
 }
 
 // A Secret is a credential with the value the firewall puts into its header.
@@ -37,6 +39,10 @@ const (
 	credentialsInContainer = "/run/cjx/credentials.conf"
 	passwordsInContainer   = "/run/cjx/passwd"
 )
+
+// machineHost is the name a podman machine's containers reach the user's
+// loopback by.
+const machineHost = "host.containers.internal"
 
 // squidConfig is the session's squid.conf. It holds no secret. Those reach the
 // container through credentialLines. c says which clients Squid serves. upstream
@@ -66,6 +72,16 @@ func squidConfig(p Policy, c clients, upstream string) string {
 		line("acl session proxy_auth REQUIRED")
 	}
 	line("acl https proto HTTPS")
+	for _, port := range c.machinePorts {
+		// The agent reaches the model server here as if it were its own loopback.
+		line("http_port %d accel defaultsite=%s name=model%d", port, machineHost, port)
+		line("cache_peer %s parent %d 0 no-query originserver name=model%d",
+			machineHost, port, port)
+		line("acl to_model%d myportname model%d", port, port)
+		line("cache_peer_access model%d allow to_model%d", port, port)
+		line("cache_peer_access model%d deny all", port)
+		line("http_access allow to_model%d", port)
+	}
 	line("http_access deny !session")
 	if p.Open {
 		line("http_access allow all")
@@ -115,7 +131,10 @@ func squidConfig(p Policy, c clients, upstream string) string {
 	} else {
 		// A corporate network usually blocks public resolvers; its proxy resolves.
 		host, port, _ := net.SplitHostPort(upstream)
-		line("cache_peer %s parent %s 0 no-query default", host, port)
+		line("cache_peer %s parent %s 0 no-query default name=upstream", host, port)
+		for _, port := range c.machinePorts {
+			line("cache_peer_access upstream deny to_model%d", port)
+		}
 		line("never_direct allow all")
 	}
 	line("forwarded_for delete")

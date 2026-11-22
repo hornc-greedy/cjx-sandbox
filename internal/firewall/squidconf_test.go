@@ -104,12 +104,17 @@ func TestSquidConfig(t *testing.T) {
 	}
 }
 
-// On loopback the agent signs in, since every local process can connect.
+// On loopback the agent signs in, and in a podman machine Squid passes each
+// model port on to the host, never through a corporate parent.
 func TestSquidConfigOnLoopback(t *testing.T) {
-	got := squidConfig(Policy{}, clients{}, "")
+	got := squidConfig(Policy{}, clients{machinePorts: []int{11434}}, "proxy.corp:3128")
 	for _, w := range []string{
 		"auth_param basic program /usr/lib/squid/basic_ncsa_auth /run/cjx/passwd\n",
 		"acl session proxy_auth REQUIRED\n",
+		"http_port 11434 accel defaultsite=host.containers.internal name=model11434\n",
+		"cache_peer host.containers.internal parent 11434 0 no-query originserver name=model11434\n",
+		"http_access allow to_model11434\nhttp_access deny !session\n",
+		"cache_peer_access upstream deny to_model11434\n",
 	} {
 		if !strings.Contains(got, w) {
 			t.Errorf("missing %q in:\n%s", w, got)

@@ -129,8 +129,9 @@ name = "opencode"
 
 The agent then has no network of its own. Podman's pasta network mode forwards
 only these ports and Squid's port from the agent's loopback to yours, and every
-other request still goes through Squid and the allowlist. The agent finds each
-server at 127.0.0.1 on its usual port.
+other request still goes through Squid and the allowlist. On macOS, Squid passes
+the ports on to your Mac through the Podman machine. In both cases the agent finds
+each server at 127.0.0.1 on its usual port.
 
 Squid's port sits on your loopback too, so the agent signs in to it with a
 password cjx makes for each session. Under `--no-firewall` the agent also reaches
