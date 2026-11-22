@@ -147,12 +147,37 @@ var headerRE = regexp.MustCompile("^[!#$%&'*+.^_`|~0-9A-Za-z-]+$")
 var hostRE = regexp.MustCompile(
 	`^(\*\.)?[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?(\.[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?)*$`)
 
+// validateMode rejects settings of one mode that the sandbox could not apply.
+func validateMode(m Mode) error {
+	if err := validateCredentials(m.Credentials); err != nil {
+		return err
+	}
+	if err := validateLocalPorts(m.LocalPorts); err != nil {
+		return err
+	}
+	// The models to choose from come from the first local port.
+	if m.ModelFlag != "" && (len(m.LocalPorts) == 0 || !strings.HasPrefix(m.ModelFlag, "-")) {
+		return errors.New("model_flag needs local_ports and a leading -")
+	}
+	for name := range m.Env {
+		if !envRE.MatchString(name) {
+			return fmt.Errorf("invalid env %q", name)
+		}
+	}
+	for _, name := range m.HostEnv {
+		if !envRE.MatchString(name) {
+			return fmt.Errorf("invalid host_env %q", name)
+		}
+	}
+	return nil
+}
+
 // validateCredentials rejects a block the firewall could not turn into a
 // header for the right hosts.
-func validateCredentials(a Agent, m Mode) error {
+func validateCredentials(credentials []Credential) error {
 	seen := map[string]bool{}
-	for _, c := range m.Credentials {
-		where := fmt.Sprintf("agent %q mode %q credential %q", a.Name, m.Name, c.Name)
+	for _, c := range credentials {
+		where := fmt.Sprintf("credential %q", c.Name)
 		switch {
 		case !nameRE.MatchString(c.Name):
 			return fmt.Errorf("%s: invalid name (must match %s)", where, nameRE)
@@ -236,26 +261,8 @@ func validateAgents(agents []Agent) error {
 			if seen[m.Name] {
 				return fmt.Errorf("agent %q: mode %q is defined twice", a.Name, m.Name)
 			}
-			if err := validateCredentials(a, m); err != nil {
-				return err
-			}
-			if err := validateLocalPorts(a, m); err != nil {
-				return err
-			}
-			// The models to choose from come from the first local port.
-			if m.ModelFlag != "" && (len(m.LocalPorts) == 0 || !strings.HasPrefix(m.ModelFlag, "-")) {
-				return fmt.Errorf("agent %q mode %q: model_flag needs local_ports and a leading -",
-					a.Name, m.Name)
-			}
-			for name := range m.Env {
-				if !envRE.MatchString(name) {
-					return fmt.Errorf("agent %q mode %q: invalid env %q", a.Name, m.Name, name)
-				}
-			}
-			for _, name := range m.HostEnv {
-				if !envRE.MatchString(name) {
-					return fmt.Errorf("agent %q mode %q: invalid host_env %q", a.Name, m.Name, name)
-				}
+			if err := validateMode(m); err != nil {
+				return fmt.Errorf("agent %q mode %q: %w", a.Name, m.Name, err)
 			}
 			seen[m.Name] = true
 			vol := VolumeName(a, m)
@@ -271,12 +278,11 @@ func validateAgents(agents []Agent) error {
 }
 
 // validateLocalPorts rejects a port no server can listen on, or one named twice.
-func validateLocalPorts(a Agent, m Mode) error {
+func validateLocalPorts(ports []int) error {
 	seen := map[int]bool{}
-	for _, p := range m.LocalPorts {
+	for _, p := range ports {
 		if p < 1 || p > 65535 || seen[p] {
-			return fmt.Errorf("agent %q mode %q: local port %d is out of range or named twice",
-				a.Name, m.Name, p)
+			return fmt.Errorf("local port %d is out of range or named twice", p)
 		}
 		seen[p] = true
 	}
