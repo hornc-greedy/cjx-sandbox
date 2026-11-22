@@ -31,7 +31,7 @@ func pruneCmd() *cobra.Command {
 				keep[image.UserTag(a)] = true
 			}
 			removed := 0
-			for _, prefix := range []string{"localhost/cjx-agent-", "localhost/cjx-user-"} {
+			for _, prefix := range []string{image.AgentPrefix, image.UserPrefix} {
 				for _, img := range e.Names(engine.Image, prefix) {
 					if keep[img] {
 						continue

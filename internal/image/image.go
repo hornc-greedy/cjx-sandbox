@@ -29,15 +29,21 @@ const (
 // driftHashLabel carries the hash cjx compares against to decide on a rebuild.
 const driftHashLabel = "cjx.drift-hash"
 
+// The per-agent images start with these, followed by the agent name.
+const (
+	AgentPrefix = "localhost/cjx-agent-"
+	UserPrefix  = "localhost/cjx-user-"
+)
+
 // AgentTag names the per-agent image built from the shared base.
 func AgentTag(a config.Agent) string {
-	return "localhost/cjx-agent-" + a.Name + ":latest"
+	return AgentPrefix + a.Name + ":latest"
 }
 
 // UserTag names the image a run starts: the agent image with the user's own
 // layer on top, or an alias of it.
 func UserTag(a config.Agent) string {
-	return "localhost/cjx-user-" + a.Name + ":latest"
+	return UserPrefix + a.Name + ":latest"
 }
 
 // BuildBase builds the image every agent layer starts from.

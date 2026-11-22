@@ -9,6 +9,7 @@ import (
 	"github.com/hornc-greedy/cjx-sandbox/internal/config"
 	"github.com/hornc-greedy/cjx-sandbox/internal/credential"
 	"github.com/hornc-greedy/cjx-sandbox/internal/engine"
+	"github.com/hornc-greedy/cjx-sandbox/internal/firewall"
 	"github.com/hornc-greedy/cjx-sandbox/internal/image"
 	"github.com/hornc-greedy/cjx-sandbox/internal/ui"
 
@@ -36,19 +37,19 @@ func uninstallCmd() *cobra.Command {
 				return err
 			}
 
-			for _, c := range e.Names(engine.Container, "cjx-firewall-") {
+			for _, c := range e.Names(engine.Container, firewall.SquidContainerPrefix) {
 				e.Remove(engine.Container, c)
 			}
-			for _, c := range e.Names(engine.Container, "cjx-session-") {
+			for _, c := range e.Names(engine.Container, firewall.AgentContainerPrefix) {
 				e.Remove(engine.Container, c)
 			}
-			for _, n := range e.Names(engine.Network, "cjx-net-") {
+			for _, n := range e.Names(engine.Network, firewall.NetworkPrefix) {
 				e.Remove(engine.Network, n)
 			}
-			for _, img := range e.Names(engine.Image, "localhost/cjx-user-") {
+			for _, img := range e.Names(engine.Image, image.UserPrefix) {
 				e.Remove(engine.Image, img)
 			}
-			for _, img := range e.Names(engine.Image, "localhost/cjx-agent-") {
+			for _, img := range e.Names(engine.Image, image.AgentPrefix) {
 				e.Remove(engine.Image, img)
 			}
 			e.Remove(engine.Image, image.Base)

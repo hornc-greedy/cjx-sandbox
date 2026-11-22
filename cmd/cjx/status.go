@@ -7,6 +7,7 @@ import (
 
 	"github.com/hornc-greedy/cjx-sandbox/internal/config"
 	"github.com/hornc-greedy/cjx-sandbox/internal/engine"
+	"github.com/hornc-greedy/cjx-sandbox/internal/firewall"
 	"github.com/hornc-greedy/cjx-sandbox/internal/image"
 
 	"github.com/spf13/cobra"
@@ -77,7 +78,7 @@ func statusCmd() *cobra.Command {
 				_, _ = fmt.Fprintf(w, "\t%s\t%s\t%s\n", label, v, volSizes[v])
 			}
 
-			sessions := e.RunningContainers("cjx-session-")
+			sessions := e.RunningContainers(firewall.AgentContainerPrefix)
 			sessLabel := "none"
 			if len(sessions) > 0 {
 				sessLabel = strings.Join(sessions, " ")

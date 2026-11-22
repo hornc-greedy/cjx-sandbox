@@ -47,9 +47,16 @@ func newSessionKey(e *engine.Engine, a config.Agent, m config.Mode, pid int) ses
 	return sessionKey(fmt.Sprintf("%s-%s-%s-%d", e.Name(), a.Name, m.Name, pid))
 }
 
-func (k sessionKey) container() string      { return "cjx-firewall-" + string(k) }
-func (k sessionKey) agentContainer() string { return "cjx-session-" + string(k) }
-func (k sessionKey) network() string        { return "cjx-net-" + string(k) }
+// The names of a session's containers and network start with these.
+const (
+	SquidContainerPrefix = "cjx-firewall-"
+	AgentContainerPrefix = "cjx-session-"
+	NetworkPrefix        = "cjx-net-"
+)
+
+func (k sessionKey) container() string      { return SquidContainerPrefix + string(k) }
+func (k sessionKey) agentContainer() string { return AgentContainerPrefix + string(k) }
+func (k sessionKey) network() string        { return NetworkPrefix + string(k) }
 
 func (k sessionKey) dir() string {
 	return filepath.Join(config.CacheDir(), "firewall", string(k))
