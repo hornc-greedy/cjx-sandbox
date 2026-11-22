@@ -1,10 +1,47 @@
 # Contributing to cjx
 
-How cjx is put together and how to work on it. Using cjx is covered in the [README](README.md).
+Bug reports and pull requests are welcome. This page covers how to report a bug,
+how to build and test cjx, what a pull request needs, and how cjx is put together.
+Using cjx is covered in the [README](README.md) and under [docs/](docs/).
+
+## Reporting a bug
+
+Open an [issue](https://github.com/hornc-greedy/cjx-sandbox/issues) with:
+
+- the output of `cjx --version`
+- the engine and its version (`podman version` or `docker version`)
+- your operating system
+- the command you ran and its complete output
 
 ## Development
 
+You need Go in the version `go.mod` names, Podman or Docker to try a change, and
+pre-commit.
+
+```bash
+go build -o cjx ./cmd/cjx
+go vet ./...
+go test ./...
+```
+
+CI also vets the macOS build with `GOOS=darwin GOARCH=arm64 go vet ./...` and
+checks for known vulnerabilities with `go tool govulncheck ./...`. It lints the
+Containerfiles with hadolint (`.hadolint.yaml`).
+
 Lint and file hygiene run as [pre-commit](https://pre-commit.com) hooks: `golangci-lint` (it reads `.golangci.yml`), shellcheck on the container scripts, gitleaks, and the YAML/JSON/TOML and whitespace checks. CI runs the same set as its own `pre-commit` job; run `pre-commit install` once after cloning to get them on each commit instead of in CI.
+
+## Pull requests
+
+- **One concern per commit.** The header follows
+  [Conventional Commits](https://www.conventionalcommits.org/) (`type: description`).
+  The release reads it, so the type decides the next version.
+- **Tests with the change.** A change in behaviour comes with a test that fails
+  without it.
+- **Docs with the change.** A new flag, command or setting is documented in the
+  same pull request, in the README or under `docs/`.
+- **CI passes.** CI runs the pre-commit hooks and the checks above.
+
+## Releases
 
 A release starts from the Release workflow in the Actions tab. After the CI passes, [svu](https://github.com/caarlos0/svu) takes the next version from the commits since the last tag (`fix` raises the patch, `feat` the minor, `!` the major version), tags `main` with it, and GoReleaser publishes the archives on the GitHub releases page. A tag `v*` pushed by hand releases that version instead.
 
@@ -21,6 +58,7 @@ internal/firewall/  per-session Squid, network, allowlist file
 internal/ui/        terminal output and prompts
 container/          container.go (//go:embed), Containerfile, entrypoint.sh, managed-settings.json, default-agents.toml, firewall/{Containerfile,entrypoint.sh,squid.conf}
 examples/           Drop-in user-config samples (mcp-server/Containerfile + mcp.json)
+docs/               user documentation the README links to
 ```
 
 `container` holds only `//go:embed` declarations; everything under `internal/` is
