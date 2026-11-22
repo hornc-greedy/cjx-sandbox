@@ -55,6 +55,7 @@ type Mode struct {
 	Credentials []Credential      `toml:"credential"`
 	LocalPorts  []int             `toml:"local_ports"` // model servers on the user's loopback
 	Env         map[string]string `toml:"env"`         // variables the agent gets in this mode
+	Args        []string          `toml:"args"`        // arguments after the agent's binary
 }
 
 // A Credential maps to one [[agent.mode.credential]] block. It is a secret the

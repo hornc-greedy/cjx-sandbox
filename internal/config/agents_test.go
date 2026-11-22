@@ -580,6 +580,32 @@ binary = "acme"
 	}
 }
 
+func TestLoadAgentsReadsModeArgs(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	if err := os.MkdirAll(Path(), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	const local = `[[agent]]
+name = "acme"
+binary = "acme"
+
+  [[agent.mode]]
+  name = "m"
+  volume = "acme-m"
+  args = ["--oss"]
+`
+	if err := os.WriteFile(Path(LocalAgentsFile), []byte(local), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	agents, err := LoadAgents()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if m := agents[len(agents)-1].Modes[0]; !slices.Equal(m.Args, []string{"--oss"}) {
+		t.Errorf("mode = %+v", m)
+	}
+}
+
 func TestValidateLocalPorts(t *testing.T) {
 	agent := func(ports ...int) []Agent {
 		return []Agent{{Name: "a", Modes: []Mode{{Name: "m", Volume: "v", LocalPorts: ports}}}}
