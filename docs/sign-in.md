@@ -6,6 +6,11 @@ home volume - every later run starts signed in.
 **Claude Code** opens Anthropic's browser OAuth by itself and walks you through
 it. `/login` inside Claude repeats it whenever you want.
 
+**Claude Code with local models** is the mode *Local models*. It talks to your
+Ollama through Ollama's Anthropic-compatible API and needs no sign-in. Pick a
+model with `/model <name>`, using a name `ollama list` shows. Ollama's docs
+advise a context of at least 64k tokens for Claude Code.
+
 **Claude Code with a token** is the mode *Anthropic token (claude setup-token)*.
 It keeps the login out of the sandbox. The agent only holds a placeholder, and
 the firewall adds the token on its way to the API. Create the token once with

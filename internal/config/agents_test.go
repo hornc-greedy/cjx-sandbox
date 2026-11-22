@@ -446,6 +446,27 @@ func TestLoadAgentsHasOpenCodeKeyModes(t *testing.T) {
 	}
 }
 
+// Claude Code reaches a local Ollama through its Anthropic-compatible API.
+func TestLoadAgentsHasClaudeLocalMode(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	agents, err := LoadAgents()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, a := range agents {
+		for _, m := range a.Modes {
+			if a.Name == "claude" && m.Name == "Local" {
+				if !slices.Equal(m.LocalPorts, []int{11434}) ||
+					m.Env["ANTHROPIC_BASE_URL"] != "http://localhost:11434" {
+					t.Errorf("claude Local mode = %+v", m)
+				}
+				return
+			}
+		}
+	}
+	t.Error("claude has no Local mode")
+}
+
 // pi.dev reaches the model servers on the user's machine in its Local mode.
 func TestLoadAgentsHasPiLocalMode(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())

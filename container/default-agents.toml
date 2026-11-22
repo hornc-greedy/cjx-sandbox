@@ -37,6 +37,15 @@ allow_hosts = [
     header = "Authorization"
     format = "Bearer %s"
 
+  # A model on the user's Ollama, through its Anthropic-compatible API, with the
+  # variables Ollama's docs name for Claude Code.
+  [[agent.mode]]
+  name = "Local"
+  display = "Local models"
+  volume = "claude-local"
+  local_ports = [11434]
+  env = { ANTHROPIC_BASE_URL = "http://localhost:11434", ANTHROPIC_AUTH_TOKEN = "ollama", ANTHROPIC_API_KEY = "" }
+
 [[agent]]
 name = "pi.dev"
 display = "pi.dev"
