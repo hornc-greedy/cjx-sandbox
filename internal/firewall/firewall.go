@@ -116,8 +116,8 @@ func start(
 // Under a closed policy the agent has no other way out.
 func (s *Session) startOnNetwork(ctx context.Context, p Policy) error {
 	// Engines echo the network they just made; that is plumbing, not output.
-	if _, err := s.eng.Output(ctx, s.eng.NetworkCreateArgs(s.network, !p.Open)...); err != nil {
-		return err
+	if out, err := s.eng.Output(ctx, s.eng.NetworkCreateArgs(s.network, !p.Open)...); err != nil {
+		return fmt.Errorf("create network %s: %w\n%s", s.network, err, out)
 	}
 	// Squid also sits on the default network, where other containers could
 	// reach it. It serves the session's subnets alone.
