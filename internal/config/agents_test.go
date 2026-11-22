@@ -521,6 +521,21 @@ func TestValidateCredentials(t *testing.T) {
 	}
 }
 
+func TestValidateLocalPorts(t *testing.T) {
+	agent := func(ports ...int) []Agent {
+		return []Agent{{Name: "a", Modes: []Mode{{Name: "m", Volume: "v", LocalPorts: ports}}}}
+	}
+	if err := validateAgents(agent(11434, 1234)); err != nil {
+		t.Errorf("valid ports rejected: %v", err)
+	}
+	for _, ports := range [][]int{{0}, {65536}, {11434, 11434}} {
+		if err := validateAgents(agent(ports...)); err == nil ||
+			!strings.Contains(err.Error(), "local port") {
+			t.Errorf("ports %v: %v", ports, err)
+		}
+	}
+}
+
 // A local mode of a built-in agent may have credentials, and a key the block
 // does not know is refused like any other.
 func TestLoadAgentsReadsCredentials(t *testing.T) {

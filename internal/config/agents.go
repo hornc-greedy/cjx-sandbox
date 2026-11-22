@@ -53,6 +53,7 @@ type Mode struct {
 	Memory      string       `toml:"memory"`
 	PIDs        int          `toml:"pids"`
 	Credentials []Credential `toml:"credential"`
+	LocalPorts  []int        `toml:"local_ports"` // model servers on the user's loopback
 }
 
 // A Credential maps to one [[agent.mode.credential]] block. It is a secret the
@@ -234,6 +235,9 @@ func validateAgents(agents []Agent) error {
 			if err := validateCredentials(a, m); err != nil {
 				return err
 			}
+			if err := validateLocalPorts(a, m); err != nil {
+				return err
+			}
 			seen[m.Name] = true
 			vol := VolumeName(a, m)
 			here := use{agent: a.Name, mode: m.Name, own: m.Volume != ""}
@@ -243,6 +247,19 @@ func validateAgents(agents []Agent) error {
 			}
 			uses[vol] = here
 		}
+	}
+	return nil
+}
+
+// validateLocalPorts rejects a port no server can listen on, or one named twice.
+func validateLocalPorts(a Agent, m Mode) error {
+	seen := map[int]bool{}
+	for _, p := range m.LocalPorts {
+		if p < 1 || p > 65535 || seen[p] {
+			return fmt.Errorf("agent %q mode %q: local port %d is out of range or named twice",
+				a.Name, m.Name, p)
+		}
+		seen[p] = true
 	}
 	return nil
 }
