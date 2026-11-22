@@ -160,8 +160,8 @@ func runSandbox(ctx context.Context, e *engine.Engine, arg string, opts runOpts)
 	if err != nil {
 		return err
 	}
-	// firewall.Stop is ctx-independent so Ctrl-C still cleans up.
-	defer firewall.Stop(session)
+	// Stop is ctx-independent so Ctrl-C still cleans up.
+	defer session.Stop()
 
 	if !opts.shell {
 		fmt.Println("Starting agent...")

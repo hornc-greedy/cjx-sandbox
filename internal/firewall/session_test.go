@@ -31,7 +31,7 @@ func TestStart(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer Stop(s)
+	defer s.Stop()
 
 	if s.ProxyURL() != "http://10.89.0.7:8080" {
 		t.Errorf("proxy address: %q", s.ProxyURL())
@@ -85,7 +85,7 @@ func TestStartOpen(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer Stop(s)
+	defer s.Stop()
 
 	if !c.Got("network create cjx-net-") {
 		t.Errorf("open session network is sealed or missing: %v", c.All())
@@ -117,7 +117,7 @@ func TestStartKeepsSecretsOffDisk(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer Stop(s)
+	defer s.Stop()
 
 	if !c.Got("run -d") {
 		t.Fatalf("no firewall started: %v", c.All())
@@ -160,7 +160,7 @@ func TestStartOnLoopback(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer Stop(s)
+	defer s.Stop()
 
 	want := []string{
 		"--network", "pasta:--splice-only,-T,41929,-T,11434", "--dns=none",
@@ -202,7 +202,7 @@ func TestStartOnLoopbackViaMachine(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer Stop(s)
+	defer s.Stop()
 
 	want := []string{
 		"--network", "pasta:-4,-T,41929,-T,11434:40001", "--sysctl=net.ipv6.conf.all.disable_ipv6=1",

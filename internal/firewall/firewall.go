@@ -95,7 +95,7 @@ func start(
 	s.lock = flock.New(filepath.Join(s.dir, "owner.lock"))
 	locked, err := s.lock.TryLock()
 	if err != nil || !locked {
-		s.cleanup()
+		s.Stop()
 		return nil, fmt.Errorf("session %s already locked: %w", s.container, err)
 	}
 
@@ -106,7 +106,7 @@ func start(
 		err = s.startOnNetwork(ctx, p)
 	}
 	if err != nil {
-		s.cleanup()
+		s.Stop()
 		return nil, err
 	}
 	return s, nil
@@ -214,11 +214,9 @@ func (s *Session) writeConfig(conf string) error {
 }
 
 // Stop tears the session down, independent of the run context so a cancelled
-// run still cleans up.
-func Stop(s *Session) { s.cleanup() }
-
-// Best-effort: a failure here must not mask the run's own error.
-func (s *Session) cleanup() {
+// run still cleans up. It is best-effort: a failure here must not mask the
+// run's own error.
+func (s *Session) Stop() {
 	_ = s.lock.Close()
 	s.eng.Remove(engine.Container, s.container)
 	if s.network != "" {
