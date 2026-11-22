@@ -42,7 +42,7 @@ $ cjx
 Starting agent...
 ```
 
-## Why use it
+## Security model
 
 LLM-driven agents read your prompt, your repo, and the web - and then act on what they think you wanted. cjx puts a hard boundary between that "act" step and your laptop:
 
@@ -50,9 +50,17 @@ LLM-driven agents read your prompt, your repo, and the web - and then act on wha
 - **Allow-listed network.** All outbound HTTPS traffic goes through an in-network [Squid](http://www.squid-cache.org/) proxy. Any host that isn't on the allowlist is rejected.
 - **No host privileges.** Container runs unprivileged, dropped capabilities, read-only rootfs, capped CPU / memory / PIDs. Under rootless Podman the daemonless runtime itself has no privileges either; under Docker the daemon runs as root and anyone who can reach it can become root on the host, which cjx cannot take away.
 - **Persistence is opt-in and explicit.** Agent home (OAuth tokens, history, caches) lives in a named container volume, not on your real filesystem.
-- **`.env` and `secrets/` denied at the Claude layer.** The cjx-base image ships a Claude Code managed-settings policy (`/etc/claude-code/managed-settings.json`) that blocks reads of `.env`, `.env.*` and `secrets/**`, so credentials don't leak into the agent's context even when project read access is granted. The policy is Claude Code's own - codex has no read-deny to set, so it reads what the mount gives it.
+- **`.env` and `secrets/` denied at the Claude layer.** The cjx-base image ships a Claude Code managed-settings policy (`/etc/claude-code/managed-settings.json`) that blocks Claude Code's file tools from reading `.env`, `.env.*` and `secrets/**`, so credentials don't leak into the agent's context even when project read access is granted. The policy is Claude Code's own - codex has no read-deny to set, so it reads what the mount gives it.
 
-As a container it's a *practical* boundary, not a defence against a kernel exploit. `--vm` gives the agent a kernel of its own in a [microVM](docs/engines.md#microvm).
+| Boundary | Container (default) | `cjx run --vm` |
+|---|---|---|
+| Kernel | Shared with the host (on macOS, with the Podman machine) | A guest kernel of its own in a [libkrun](https://github.com/containers/libkrun) microVM |
+| Project | Read-only unless `--rw` | Read-only unless `--rw` |
+| Network | Squid allowlist, port 443 only | Squid allowlist, port 443 only |
+| Privileges | No capabilities, read-only root, capped CPU / memory / PIDs | The same, inside the VM |
+| Engines | Podman, Docker | Podman with `crun-krun` |
+
+As a container it's a *practical* boundary, not a defence against a kernel exploit. [MicroVM](docs/engines.md#microvm) covers what `--vm` needs.
 
 ## Get started
 
