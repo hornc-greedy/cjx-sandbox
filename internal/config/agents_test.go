@@ -387,6 +387,28 @@ func TestKnownVolumes(t *testing.T) {
 	}
 }
 
+// OpenCode connects any provider itself, so its Connect mode reaches the API
+// hosts of the common providers.
+func TestLoadAgentsHasOpenCode(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	agents, err := LoadAgents()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, a := range agents {
+		if a.Name != "opencode" {
+			continue
+		}
+		for _, m := range a.Modes {
+			if m.Name == "Connect" && slices.Contains(m.AllowHosts, "api.anthropic.com") {
+				return
+			}
+		}
+		t.Fatalf("opencode has no Connect mode for the providers: %+v", a.Modes)
+	}
+	t.Error("embedded default missing the opencode agent")
+}
+
 // The codex block only helps if the shipped default still parses: an unknown key
 // or a name podman rejects would surface on a run, not here.
 func TestLoadAgentsHasCodex(t *testing.T) {

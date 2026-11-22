@@ -5,7 +5,7 @@
 ![go version](https://img.shields.io/badge/go-1.27%2B-blue)
 [![license](https://img.shields.io/github/license/hornc-greedy/cjx-sandbox)](LICENSE)
 
-`cjx` runs a coding agent - Claude Code, OpenAI Codex or pi.dev - inside a Podman or Docker sandbox. The agent can read your project, write only when you say so, and reach the internet only on hosts you have allow-listed.
+`cjx` runs a coding agent - Claude Code, OpenAI Codex, pi.dev or OpenCode - inside a Podman or Docker sandbox. The agent can read your project, write only when you say so, and reach the internet only on hosts you have allow-listed.
 
 **[Documentation](#documentation)** · **[Releases](https://github.com/hornc-greedy/cjx-sandbox/releases)** · **[Contributing](CONTRIBUTING.md)**
 
@@ -31,6 +31,7 @@ $ cjx
 ┃ > claude: Claude Code
 ┃   pi.dev: pi.dev
 ┃   codex: OpenAI Codex
+┃   opencode: OpenCode
 
 ┃ run options
 ┃ space answers the line under the cursor · enter runs run

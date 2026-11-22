@@ -75,3 +75,28 @@ allow_hosts = [
   name = "Subscription"
   display = "ChatGPT Subscription"
   volume = "codex-subscription"
+
+[[agent]]
+name = "opencode"
+display = "OpenCode"
+binary = "opencode"
+install = "npm i -g @opencode/cli@latest"
+# The models.dev catalog, and npm, where OpenCode fetches the SDK package of
+# each provider.
+allow_hosts = [
+  "models.dev",
+  "registry.npmjs.org",
+]
+
+  # Any provider, connected with /connect. The key stays in the home volume.
+  # opencode.ai serves OpenCode's own models, the free ones among them.
+  [[agent.mode]]
+  name = "Connect"
+  display = "Any provider (opencode /connect)"
+  volume = "opencode-connect"
+  allow_hosts = [
+    "opencode.ai", "api.anthropic.com", "api.openai.com", "openrouter.ai",
+    "generativelanguage.googleapis.com", "api.groq.com", "api.deepseek.com",
+    "api.mistral.ai", "api.x.ai", "api.together.xyz", "api.fireworks.ai",
+    "api.cerebras.ai",
+  ]

@@ -42,3 +42,12 @@ mkdir -p ~/.codex && cp /path/to/your/home/.codex/auth.json ~/.codex/
 
 Inside the sandbox `~` is the agent's home, so the second line names your host
 path in full. Type `exit` afterwards. Later runs of `cjx run codex` start signed in.
+
+**OpenCode** starts on a free model of its own, served by opencode.ai, and only
+the mode *Any provider* reaches it. OpenCode's docs say that during the free
+period the data of some of these models, Big Pickle among them, may be used to
+improve the model. In the mode *Any provider*, OpenCode connects a provider with
+`/connect`, and
+the key or login lands in the home volume. The firewall lets the API hosts of
+the common providers through. Another provider needs its host in the
+[allowlist](customize.md#extend-the-allowlist).
