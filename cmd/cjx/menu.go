@@ -2,9 +2,9 @@ package main
 
 import (
 	"errors"
+	"maps"
 	"os"
 	"slices"
-	"sort"
 	"strings"
 
 	"github.com/hornc-greedy/cjx-sandbox/internal/config"
@@ -352,12 +352,7 @@ func commandArgs(name string, picked []string, values map[string][]string) []str
 	for _, p := range picked {
 		args = append(args, "--"+p)
 	}
-	names := make([]string, 0, len(values))
-	for k := range values {
-		names = append(names, k)
-	}
-	sort.Strings(names)
-	for _, k := range names {
+	for _, k := range slices.Sorted(maps.Keys(values)) {
 		for _, v := range values[k] {
 			args = append(args, "--"+k, v)
 		}
