@@ -187,12 +187,10 @@ func buildRunArgs(e *engine.Engine, r sandboxRun) []string {
 	for _, kv := range append(terminalEnv(), hostEnv(a, m)...) {
 		args = append(args, "-e", kv)
 	}
-	env := maps.Clone(m.Env)
+	env := map[string]string{}
+	maps.Copy(env, m.Env)
 	for _, name := range m.HostEnv {
 		if v, ok := os.LookupEnv(name); ok {
-			if env == nil {
-				env = map[string]string{}
-			}
 			env[name] = v
 		}
 	}
