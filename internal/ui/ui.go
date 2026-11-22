@@ -87,7 +87,7 @@ func PickMany(title, body string, options []Option) ([]string, error) {
 // answers the line under the cursor and the caller is told which one, so it can
 // act and open the list again with the cursor where it was; Enter is the other
 // answer - "I am done with this list". Both keys submit the form, so nothing is
-// rewritten on the way in: the watcher only reads which one arrived.
+// rewritten on the way in: quietForm only reads which one arrived.
 func PickAtOrEnd(title, body string, labels []string, at int) (int, bool, error) {
 	if !Interactive() {
 		return 0, false, errNoTerminal
@@ -100,44 +100,14 @@ func PickAtOrEnd(title, body string, labels []string, at int) (int, bool, error)
 	form := huh.NewForm(huh.NewGroup(huh.NewSelect[int]().
 		Title(title).Description(body).Options(opts...).Value(&idx))).
 		WithKeyMap(listKeys())
-	w := &actWatcher{form: form}
-	if _, err := tea.NewProgram(w).Run(); err != nil {
+	q := &quietForm{form: form}
+	if _, err := tea.NewProgram(q).Run(); err != nil {
 		return 0, false, err
 	}
 	if form.State == huh.StateAborted {
 		return 0, false, ErrAborted
 	}
-	return idx, w.act, nil
-}
-
-// actWatcher reads which key finished the form. Both are bound to submit, so the
-// form behaves the same either way and the index still reaches the caller.
-type actWatcher struct {
-	form *huh.Form
-	act  bool
-}
-
-func (w *actWatcher) Init() tea.Cmd { return w.form.Init() }
-
-func (w *actWatcher) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
-	if act, ok := answeredWithSpace(msg); ok {
-		w.act = act
-	}
-	form, cmd := w.form.Update(msg)
-	w.form, _ = form.(*huh.Form)
-	if w.form.State != huh.StateNormal {
-		return w, tea.Quit
-	}
-	return w, cmd
-}
-
-// The last frame is empty for the same reason quietForm's is: an answered list
-// is not worth the lines it occupies, and this one is answered on every key.
-func (w *actWatcher) View() string {
-	if w.form.State != huh.StateNormal {
-		return ""
-	}
-	return w.form.View()
+	return idx, q.act, nil
 }
 
 // answeredWithSpace reports what a key means for a list of things to do: space
@@ -370,14 +340,19 @@ func runQuietly(form *huh.Form) error {
 }
 
 // quietForm is the form with an empty last frame: bubbletea paints the view once
-// more on the way out, and painting nothing is what clears the prompt.
+// more on the way out, and painting nothing is what clears the prompt. act
+// records whether space rather than Enter finished it, which PickAtOrEnd reads.
 type quietForm struct {
 	form *huh.Form
+	act  bool
 }
 
 func (q *quietForm) Init() tea.Cmd { return q.form.Init() }
 
 func (q *quietForm) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	if act, ok := answeredWithSpace(msg); ok {
+		q.act = act
+	}
 	form, cmd := q.form.Update(msg)
 	q.form, _ = form.(*huh.Form)
 	if q.form.State != huh.StateNormal {
