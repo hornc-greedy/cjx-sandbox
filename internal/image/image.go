@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"hash"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -148,6 +149,25 @@ func driftHash(a config.Agent, baseDigest, containerfile string) string {
 // embeddedDriftHash hashes an embedded build context so a cjx binary carrying
 // changed image sources rebuilds instead of reusing the image it finds.
 func embeddedDriftHash(fsys fs.FS) (string, error) {
+	h, err := hashTree(fsys)
+	if err != nil {
+		return "", err
+	}
+	return hex.EncodeToString(h.Sum(nil)), nil
+}
+
+// userDriftHash hashes the user build-context tree plus the agent image digest.
+func userDriftHash(buildCtxDir, agentDigest string) (string, error) {
+	h, err := hashTree(os.DirFS(buildCtxDir))
+	if err != nil {
+		return "", err
+	}
+	_, _ = fmt.Fprintf(h, "agent=%s\n", agentDigest)
+	return hex.EncodeToString(h.Sum(nil)), nil
+}
+
+// hashTree hashes every file below fsys with its path, in path order.
+func hashTree(fsys fs.FS) (hash.Hash, error) {
 	var paths []string
 	err := fs.WalkDir(fsys, ".", func(p string, d fs.DirEntry, err error) error {
 		if err != nil {
@@ -159,7 +179,7 @@ func embeddedDriftHash(fsys fs.FS) (string, error) {
 		return nil
 	})
 	if err != nil {
-		return "", err
+		return nil, err
 	}
 	sort.Strings(paths)
 	h := sha256.New()
@@ -167,43 +187,12 @@ func embeddedDriftHash(fsys fs.FS) (string, error) {
 		_, _ = fmt.Fprintf(h, "path=%s\n", p)
 		data, err := fs.ReadFile(fsys, p)
 		if err != nil {
-			return "", err
+			return nil, err
 		}
 		h.Write(data)
 		h.Write([]byte("---\n"))
 	}
-	return hex.EncodeToString(h.Sum(nil)), nil
-}
-
-// userDriftHash hashes the user build-context tree plus the agent image digest.
-func userDriftHash(buildCtxDir, agentDigest string) (string, error) {
-	var paths []string
-	err := filepath.WalkDir(buildCtxDir, func(p string, d fs.DirEntry, err error) error {
-		if err != nil {
-			return err
-		}
-		if !d.IsDir() {
-			paths = append(paths, p)
-		}
-		return nil
-	})
-	if err != nil {
-		return "", err
-	}
-	sort.Strings(paths)
-	h := sha256.New()
-	for _, p := range paths {
-		rel, _ := filepath.Rel(buildCtxDir, p)
-		_, _ = fmt.Fprintf(h, "path=%s\n", rel)
-		data, err := os.ReadFile(p)
-		if err != nil {
-			return "", err
-		}
-		h.Write(data)
-		h.Write([]byte("---\n"))
-	}
-	_, _ = fmt.Fprintf(h, "agent=%s\n", agentDigest)
-	return hex.EncodeToString(h.Sum(nil)), nil
+	return h, nil
 }
 
 // EnsureBase builds the base image on first use and rebuilds it when this
