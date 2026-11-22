@@ -374,7 +374,7 @@ func (e *Engine) RunDetached(
 	c.Env = append(os.Environ(), secrets...)
 	c.Stderr = os.Stderr
 	if err := c.Run(); err != nil {
-		return err
+		return fmt.Errorf("start %s: %w", name, err)
 	}
 	for _, n := range e.connectNetworks(networks) {
 		if err := e.Run(ctx, "network", "connect", n, name); err != nil {
