@@ -61,7 +61,7 @@ func EnsureCA() (cert, key []byte, err error) {
 }
 
 // writeWhole writes beside path and renames, so a crash never leaves half a
-// file that a later run would take for the whole one.
+// file.
 func writeWhole(path string, data []byte, perm fs.FileMode) error {
 	tmp := path + ".new"
 	if err := os.WriteFile(tmp, data, perm); err != nil { //nolint:gosec // the certificate is public

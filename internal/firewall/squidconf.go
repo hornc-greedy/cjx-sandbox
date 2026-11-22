@@ -19,7 +19,7 @@ type Policy struct {
 
 // clients says who may use a session's Squid.
 type clients struct {
-	subnets []string // the session network's; empty when Squid listens on loopback
+	subnets []string // the session network's, empty when Squid listens on loopback
 	// model server ports Squid passes on to the host of a podman machine
 	machinePorts []int
 }
@@ -44,9 +44,8 @@ const (
 // loopback by.
 const machineHost = "host.containers.internal"
 
-// squidConfig is the session's squid.conf. It holds no secret. Those reach the
-// container through credentialLines. c says which clients Squid serves. upstream
-// is a host:port parent proxy, or "".
+// squidConfig returns the session's squid.conf, which holds no secret. c says
+// which clients Squid serves. upstream is a host:port parent proxy, or "".
 func squidConfig(p Policy, c clients, upstream string) string {
 	var b strings.Builder
 	line := func(format string, args ...any) { fmt.Fprintf(&b, format+"\n", args...) }
@@ -86,7 +85,7 @@ func squidConfig(p Policy, c clients, upstream string) string {
 	if p.Open {
 		line("http_access allow all")
 	} else {
-		// -n: no reverse DNS, so an IP destination never matches.
+		// -n skips reverse DNS, so an IP destination never matches.
 		line(`acl allowed_dst dstdomain -n "%s"`, allowlistInContainer)
 		line("acl SSL_ports port 443")
 		line("acl CONNECT method CONNECT")
@@ -100,8 +99,8 @@ func squidConfig(p Policy, c clients, upstream string) string {
 
 	if len(p.Secrets) > 0 {
 		// A tunnel is opened only when both the CONNECT target and the TLS
-		// server name are a credential host; every other one passes untouched,
-		// with the server's own certificate and whatever protocol it carries.
+		// server name are a credential host. Every other one passes untouched, with
+		// the server's own certificate.
 		hosts := strings.Join(squidEntries(secretHosts(p.Secrets)), " ")
 		line("")
 		line("acl step1 at_step SslBump1")
@@ -129,7 +128,7 @@ func squidConfig(p Policy, c clients, upstream string) string {
 		// Public resolvers, so the firewall works whatever the host's DNS is.
 		line("dns_nameservers 1.1.1.1 8.8.8.8")
 	} else {
-		// A corporate network usually blocks public resolvers; its proxy resolves.
+		// A corporate network usually blocks public resolvers, but its proxy resolves.
 		host, port, _ := net.SplitHostPort(upstream)
 		line("cache_peer %s parent %s 0 no-query default name=upstream", host, port)
 		for _, port := range c.machinePorts {
@@ -146,8 +145,8 @@ func squidConfig(p Policy, c clients, upstream string) string {
 	return b.String()
 }
 
-// credentialLines are the secret half of the configuration: one header per
-// credential, added only on the way to that credential's hosts.
+// credentialLines returns the secret half of the configuration. It adds one
+// header per credential, only on the way to that credential's hosts.
 func credentialLines(secrets []Secret) string {
 	var b strings.Builder
 	for i, s := range secrets {
@@ -157,7 +156,6 @@ func credentialLines(secrets []Secret) string {
 	return b.String()
 }
 
-// squidEntries writes hosts the way dstdomain and ssl::server_name take them.
 func squidEntries(hosts []string) []string {
 	entries := make([]string, 0, len(hosts))
 	for _, h := range hosts {

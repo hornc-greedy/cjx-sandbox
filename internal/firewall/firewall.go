@@ -25,7 +25,7 @@ import (
 	"github.com/gofrs/flock"
 )
 
-// A Session owns one running firewall: its container, network, state
+// A Session owns one running firewall with its container, network, state
 // directory and the lock that marks the owning cjx process as alive.
 type Session struct {
 	eng          *engine.Engine
@@ -37,10 +37,9 @@ type Session struct {
 	lock         *flock.Flock
 }
 
-// A sessionKey tags a cjx instance with engine, agent, mode and pid, and every
-// name of the session derives from it. The engine belongs in it because the
-// cache directory is on the host, visible to both, while the containers it
-// names are in one store.
+// A sessionKey tags a cjx instance with engine, agent, mode and pid. Every name
+// of the session derives from it. It has the engine because both engines share
+// the cache directory on the host.
 type sessionKey string
 
 func newSessionKey(e *engine.Engine, a config.Agent, m config.Mode, pid int) sessionKey {
@@ -90,7 +89,7 @@ func start(
 		dir:       key.dir(),
 	}
 
-	// 0o755: bind-mounted, needs world-traverse.
+	// Bind-mounted, so it needs world-traverse.
 	if err := os.MkdirAll(s.dir, 0o755); err != nil { //nolint:gosec
 		return nil, err
 	}
@@ -121,7 +120,7 @@ func start(
 // startOnNetwork puts the agent and Squid on a session network of their own.
 // Under a closed policy the agent has no other way out.
 func (s *Session) startOnNetwork(ctx context.Context, p Policy) error {
-	// Engines echo the network they just made; that is plumbing, not output.
+	// Output keeps the engine's echo of the new network off the terminal.
 	if out, err := s.eng.Output(ctx, s.eng.NetworkCreateArgs(s.network, !p.Open)...); err != nil {
 		return fmt.Errorf("create network %s: %w\n%s", s.network, err, out)
 	}
@@ -138,8 +137,8 @@ func (s *Session) startOnNetwork(ctx context.Context, p Policy) error {
 	if err != nil {
 		return err
 	}
-	// The outbound network so Squid reaches the upstream, the session's own so
-	// the agent talks to this Squid.
+	// Squid reaches the upstream on the outbound network and the agent on the
+	// session network.
 	networks := []string{s.eng.DefaultNetwork(), s.network}
 	if err := startFirewallContainer(ctx, s, networks, nil, secrets); err != nil {
 		return err
@@ -213,15 +212,13 @@ func (s *Session) startOnLoopback(ctx context.Context, p Policy, viaMachine bool
 	return nil
 }
 
-// writeConfig puts the session's squid.conf where Squid reads it.
 func (s *Session) writeConfig(conf string) error {
-	// 0o644: bind-mounted to firewall UID, needs world-readable.
+	// Bind-mounted for the firewall UID, so it must be world-readable.
 	return os.WriteFile(filepath.Join(s.dir, "squid.conf"), []byte(conf), 0o644) //nolint:gosec
 }
 
-// Stop tears the session down, independent of the run context so a cancelled
-// run still cleans up. It is best-effort: a failure here must not mask the
-// run's own error.
+// Stop tears the session down without the run context, so a cancelled run
+// still cleans up. It is best-effort and never masks the run's own error.
 func (s *Session) Stop() {
 	_ = s.lock.Close()
 	s.eng.Remove(engine.Container, s.container)
@@ -243,8 +240,8 @@ func pruneDeadSessions(e *engine.Engine) {
 		return
 	}
 	for _, ent := range entries {
-		// Another engine's leftovers: this one cannot remove its containers, and
-		// dropping the directory would leave them with nothing to find them by.
+		// This engine cannot remove another engine's containers. Dropping their
+		// directory would lose the only record of them.
 		if !ent.IsDir() || !strings.HasPrefix(ent.Name(), e.Name()+"-") {
 			continue
 		}
@@ -262,7 +259,7 @@ func pruneDeadSessions(e *engine.Engine) {
 	}
 }
 
-// writeSessionAllowlist writes the dedup'd Squid dstdomain list (*.x -> .x).
+// writeSessionAllowlist writes the deduplicated Squid dstdomain list.
 func writeSessionAllowlist(dir string, hosts []string) error {
 	seen := map[string]bool{}
 	var lines []string
@@ -283,11 +280,12 @@ func writeSessionAllowlist(dir string, hosts []string) error {
 		return err
 	}
 	body := strings.Join(lines, "\n") + "\n"
-	// 0o644: bind-mounted to firewall UID, needs world-readable.
+	// Bind-mounted for the firewall UID, so it must be world-readable.
 	return os.WriteFile(filepath.Join(dir, "allowlist"), []byte(body), 0o644) //nolint:gosec
 }
 
-// squidEntry converts a line to Squid's dstdomain format; "" for non-host lines.
+// squidEntry converts a line to Squid's dstdomain format, or "" if it names no
+// host.
 func squidEntry(line string) string {
 	line = strings.TrimSpace(line)
 	if line == "" || strings.HasPrefix(line, "#") {
@@ -335,9 +333,9 @@ func DetectUpstreamProxy() string {
 	return hostPort
 }
 
-// containerSecrets is what the firewall container gets through its
-// environment: the CA it signs host certificates with, and the credential lines.
-// Without credentials it gets nothing and opens no tunnel.
+// containerSecrets returns the firewall container's environment, the CA it signs
+// host certificates with and the credential lines. Without credentials it
+// returns nothing and the firewall opens no tunnel.
 func containerSecrets(secrets []Secret) ([]string, error) {
 	if len(secrets) == 0 {
 		return nil, nil
@@ -355,7 +353,8 @@ func containerSecrets(secrets []Secret) ([]string, error) {
 // Squid reports a plain and a TLS-opening port with different words before these.
 const squidReady = "HTTP Socket connections at"
 
-// Blocks until Squid reports it is accepting, so the agent never starts too early.
+// startFirewallContainer blocks until Squid accepts connections, so the agent
+// never starts too early.
 func startFirewallContainer(
 	ctx context.Context, s *Session, networks, publish, secrets []string,
 ) error {
