@@ -100,3 +100,42 @@ allow_hosts = [
     "api.mistral.ai", "api.x.ai", "api.together.xyz", "api.fireworks.ai",
     "api.cerebras.ai",
   ]
+
+  # Keys the firewall adds on the way to the API. The agent only holds a
+  # placeholder.
+  [[agent.mode]]
+  name = "Anthropic"
+  display = "Anthropic API key"
+  volume = "opencode-anthropic"
+
+    [[agent.mode.credential]]
+    name = "anthropic-api-key"
+    env = "ANTHROPIC_API_KEY"
+    hosts = ["api.anthropic.com"]
+    header = "x-api-key"
+    format = "%s"
+
+  [[agent.mode]]
+  name = "OpenAI"
+  display = "OpenAI API key"
+  volume = "opencode-openai"
+
+    [[agent.mode.credential]]
+    name = "openai-api-key"
+    env = "OPENAI_API_KEY"
+    hosts = ["api.openai.com"]
+    header = "Authorization"
+    format = "Bearer %s"
+
+  # OpenRouter serves most open-weight models, such as Llama, Qwen and DeepSeek.
+  [[agent.mode]]
+  name = "OpenRouter"
+  display = "OpenRouter API key (open-weight models)"
+  volume = "opencode-openrouter"
+
+    [[agent.mode.credential]]
+    name = "openrouter-api-key"
+    env = "OPENROUTER_API_KEY"
+    hosts = ["openrouter.ai"]
+    header = "Authorization"
+    format = "Bearer %s"

@@ -51,3 +51,8 @@ improve the model. In the mode *Any provider*, OpenCode connects a provider with
 the key or login lands in the home volume. The firewall lets the API hosts of
 the common providers through. Another provider needs its host in the
 [allowlist](customize.md#extend-the-allowlist).
+
+The modes *Anthropic API key*, *OpenAI API key* and *OpenRouter API key* keep the
+key out of the sandbox. cjx asks for it on the first run, and the firewall adds
+it on the way to the API, see [Add a credential](customize.md#add-a-credential).
+OpenRouter serves most open-weight models, such as Llama, Qwen and DeepSeek.

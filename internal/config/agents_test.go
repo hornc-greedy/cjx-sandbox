@@ -409,6 +409,34 @@ func TestLoadAgentsHasOpenCode(t *testing.T) {
 	t.Error("embedded default missing the opencode agent")
 }
 
+// Each API key mode of OpenCode hands its key to the firewall under the variable
+// the provider's SDK reads.
+func TestLoadAgentsHasOpenCodeKeyModes(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	agents, err := LoadAgents()
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]string{
+		"Anthropic": "ANTHROPIC_API_KEY", "OpenAI": "OPENAI_API_KEY",
+		"OpenRouter": "OPENROUTER_API_KEY",
+	}
+	for _, a := range agents {
+		if a.Name != "opencode" {
+			continue
+		}
+		for _, m := range a.Modes {
+			if env, ok := want[m.Name]; ok && len(m.Credentials) == 1 &&
+				m.Credentials[0].Env == env {
+				delete(want, m.Name)
+			}
+		}
+	}
+	if len(want) > 0 {
+		t.Errorf("opencode lacks key modes: %v", want)
+	}
+}
+
 // The codex block only helps if the shipped default still parses: an unknown key
 // or a name podman rejects would surface on a run, not here.
 func TestLoadAgentsHasCodex(t *testing.T) {
