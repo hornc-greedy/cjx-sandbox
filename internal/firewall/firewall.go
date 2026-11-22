@@ -89,45 +89,46 @@ func Start(
 		return nil, fmt.Errorf("session %s already locked: %w", s.container, err)
 	}
 
-	// Engines echo the network they just made; that is plumbing, not output.
-	if _, err := e.Output(ctx, e.NetworkCreateArgs(s.network, !p.Open)...); err != nil {
+	if err := s.startOnNetwork(ctx, p); err != nil {
 		s.cleanup()
 		return nil, err
 	}
+	return s, nil
+}
+
+// startOnNetwork puts the agent and Squid on a session network of their own.
+// Under a closed policy the agent has no other way out.
+func (s *Session) startOnNetwork(ctx context.Context, p Policy) error {
+	// Engines echo the network they just made; that is plumbing, not output.
+	if _, err := s.eng.Output(ctx, s.eng.NetworkCreateArgs(s.network, !p.Open)...); err != nil {
+		return err
+	}
 	// Squid also sits on the default network, where other containers could
 	// reach it. It serves the session's subnets alone.
-	subnets, err := e.NetworkSubnets(ctx, s.network)
+	subnets, err := s.eng.NetworkSubnets(ctx, s.network)
 	if err != nil {
-		s.cleanup()
-		return nil, err
+		return err
 	}
 	conf := squidConfig(p, subnets, DetectUpstreamProxy())
 	// 0o644: bind-mounted to firewall UID, needs world-readable.
 	err = os.WriteFile(filepath.Join(s.dir, "squid.conf"), []byte(conf), 0o644) //nolint:gosec
 	if err != nil {
-		s.cleanup()
-		return nil, err
+		return err
 	}
-
 	secrets, err := containerSecrets(p.Secrets)
 	if err != nil {
-		s.cleanup()
-		return nil, err
+		return err
 	}
 	if err := startFirewallContainer(ctx, s, secrets); err != nil {
-		s.cleanup()
-		return nil, err
+		return err
 	}
-
 	ip, err := s.eng.InspectIP(ctx, s.container, s.network)
 	if err != nil {
-		s.cleanup()
-		return nil, fmt.Errorf("inspect firewall IP: %w", err)
+		return fmt.Errorf("inspect firewall IP: %w", err)
 	}
 	s.proxyURL = "http://" + net.JoinHostPort(ip, "8080")
 	s.agentNetwork = []string{"--network", s.network}
-
-	return s, nil
+	return nil
 }
 
 // Stop tears the session down, independent of the run context so a cancelled
