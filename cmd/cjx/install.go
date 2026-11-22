@@ -64,9 +64,22 @@ func installSelf() error {
 	if err := os.Rename(tmp, dst); err != nil {
 		return err
 	}
+	if err := linkGitRemoteHelper(filepath.Dir(dst)); err != nil {
+		return err
+	}
 	fmt.Printf("Installed cjx %s at %s\n", Version, dst)
 	hintPath(filepath.Dir(dst))
 	return nil
+}
+
+// linkGitRemoteHelper puts git-remote-cjx beside cjx, where Git finds it on PATH
+// for a cjx:: remote. The link is relative, so it follows cjx wherever dir is.
+func linkGitRemoteHelper(dir string) error {
+	link := filepath.Join(dir, gitRemoteHelper)
+	if err := os.Remove(link); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return err
+	}
+	return os.Symlink("cjx", link)
 }
 
 func hintPath(dir string) {
@@ -82,10 +95,13 @@ func removeSelf() {
 	if err != nil {
 		return
 	}
-	dst := filepath.Join(home, ".local", "bin", "cjx")
-	if err := os.Remove(dst); err != nil && !errors.Is(err, fs.ErrNotExist) {
-		ui.Warnf("warning: remove %s: %v\n", dst, err)
-		return
+	dir := filepath.Join(home, ".local", "bin")
+	for _, name := range []string{gitRemoteHelper, "cjx"} {
+		path := filepath.Join(dir, name)
+		if err := os.Remove(path); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			ui.Warnf("warning: remove %s: %v\n", path, err)
+			return
+		}
 	}
-	fmt.Printf("Removed cjx binary at %s\n", dst)
+	fmt.Printf("Removed cjx binary at %s\n", filepath.Join(dir, "cjx"))
 }

@@ -36,6 +36,20 @@ func ReceiveBundle(ctx context.Context, e *Engine, volume, image string, r io.Re
 	return nil
 }
 
+// UploadPack serves a fetch from the repository on volume. Git's side of the
+// protocol reaches git-upload-pack in the container through in and out, and
+// nothing else writes to out. The volume is mounted read-only.
+func UploadPack(ctx context.Context, e *Engine, volume, image string, in io.Reader, out io.Writer) error {
+	cmd := exec.CommandContext(ctx, bin, e.uploadPackArgs(volume, image)...)
+	cmd.Stdin, cmd.Stdout = in, out
+	var stderr bytes.Buffer
+	cmd.Stderr = &stderr
+	if err := cmd.Run(); err != nil {
+		return fmt.Errorf("serve %s: %w\n%s", volume, err, stderr.String())
+	}
+	return nil
+}
+
 // receiveBundleArgs returns the run arguments of the fetch, which has no
 // network. Podman gives a fresh volume to the container user on its first
 // mount, so the agent user owns the repository.
@@ -45,4 +59,15 @@ func (e *Engine) receiveBundleArgs(volume, image string) []string {
 	args = append(args, e.SecurityArgs()...)
 	return append(args, "-v", volume+":"+WorkMount,
 		"--entrypoint", "sh", image, "-c", receiveBundleScript)
+}
+
+// uploadPackArgs returns the run arguments of git-upload-pack. They never pull
+// an image, since a pull would print onto the protocol. GIT_PROTOCOL holds the
+// protocol version Git asked for.
+func (e *Engine) uploadPackArgs(volume, image string) []string {
+	args := []string{"run", "--rm", "-i", "--pull=never", "--network", "none", "-e", "GIT_PROTOCOL"}
+	args = append(args, identity...)
+	args = append(args, e.SecurityArgs()...)
+	return append(args, "-v", volume+":"+WorkMount+":ro",
+		"--entrypoint", "git-upload-pack", image, repoDir)
 }

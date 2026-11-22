@@ -6,6 +6,7 @@ import (
 	"context"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"strings"
 	"syscall"
 
@@ -19,6 +20,20 @@ import (
 var Version = "dev" //nolint:gochecknoglobals // -ldflags injection target
 
 func main() {
+	// Git runs cjx under this name, through the link cjx install puts beside it.
+	if filepath.Base(os.Args[0]) == gitRemoteHelper {
+		if len(os.Args) != 3 {
+			ui.Warnf("%s is run by Git for cjx:: remotes\n", gitRemoteHelper)
+			os.Exit(2)
+		}
+		// Ctrl-C reaches Git and the helper alike, so the helper keeps the default
+		// and ends with it.
+		if err := serveGitRemote(context.Background(), os.Args[2], os.Stdin, os.Stdout); err != nil {
+			ui.Warnf("%s: %v\n", gitRemoteHelper, err)
+			os.Exit(1)
+		}
+		return
+	}
 	if err := run(); err != nil {
 		// The menu runs before cobra does, so cobra cannot report its errors.
 		ui.Warnf("Error: %v\n", err)

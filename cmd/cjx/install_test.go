@@ -25,6 +25,11 @@ func TestInstallSelf(t *testing.T) {
 	if info.Size() == 0 {
 		t.Error("the installed binary is empty")
 	}
+	// Git finds the remote helper on PATH beside cjx, and the link follows cjx.
+	link := filepath.Join(home, ".local", "bin", gitRemoteHelper)
+	if target, err := os.Readlink(link); err != nil || target != "cjx" {
+		t.Errorf("%s links to %q, %v; want cjx", gitRemoteHelper, target, err)
+	}
 }
 
 // Installing over an older copy replaces it rather than failing.
@@ -58,9 +63,16 @@ func TestRemoveSelf(t *testing.T) {
 	if err := os.WriteFile(dst, []byte("cjx"), 0o755); err != nil {
 		t.Fatal(err)
 	}
+	link := filepath.Join(home, ".local", "bin", gitRemoteHelper)
+	if err := os.Symlink("cjx", link); err != nil {
+		t.Fatal(err)
+	}
 	removeSelf()
 	if _, err := os.Stat(dst); err == nil {
 		t.Error("the binary is still there")
+	}
+	if _, err := os.Lstat(link); err == nil {
+		t.Errorf("%s is still there", gitRemoteHelper)
 	}
 	removeSelf()
 }
