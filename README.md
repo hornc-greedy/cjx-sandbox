@@ -5,7 +5,7 @@
 ![go version](https://img.shields.io/badge/go-1.27%2B-blue)
 [![license](https://img.shields.io/github/license/hornc-greedy/cjx-sandbox)](LICENSE)
 
-`cjx` runs a coding agent - Claude Code, OpenAI Codex, pi.dev or OpenCode - inside a Podman or Docker sandbox. The agent can read your project, write only when you say so, and reach the internet only on hosts you have allow-listed.
+`cjx` runs a coding agent - Claude Code, OpenAI Codex, pi.dev or OpenCode - inside a rootless Podman sandbox. The agent can read your project, write only when you say so, and reach the internet only on hosts you have allow-listed.
 
 **[Documentation](#documentation)** · **[Releases](https://github.com/hornc-greedy/cjx-sandbox/releases)** · **[Contributing](CONTRIBUTING.md)**
 
@@ -21,7 +21,6 @@ $ cjx
 ┃   import     Restore an agent's home volume from an archive
 ┃   uninstall  Remove the sandbox images, sessions, and (optionally) your saved agent data
 ┃   install    Copy the cjx binary into ~/.local/bin
-┃   engine     podman
 ┃   Quit
 
 ↑ up • ↓ down • ← back • / filter • enter submit
@@ -50,7 +49,7 @@ LLM-driven agents read your prompt, your repo, and the web - and then act on wha
 
 - **Project read-only by default.** The agent can read your code, but cannot rewrite a file unless you pass `--rw`.
 - **Allow-listed network.** All outbound HTTPS traffic goes through an in-network [Squid](http://www.squid-cache.org/) proxy. Any host that isn't on the allowlist is rejected.
-- **No host privileges.** Container runs unprivileged, dropped capabilities, read-only rootfs, capped CPU / memory / PIDs. Under rootless Podman the daemonless runtime itself has no privileges either; under Docker the daemon runs as root and anyone who can reach it can become root on the host, which cjx cannot take away.
+- **No host privileges.** Container runs unprivileged, dropped capabilities, read-only rootfs, capped CPU / memory / PIDs. The daemonless rootless Podman runtime itself has no privileges either.
 - **Credentials stay outside.** A mode with a [credential](docs/customize.md#add-a-credential), such as the built-in Claude Code token mode, gives the agent only the placeholder `proxy-managed`. Squid adds the stored value on the way to the API host, so the agent can use the token but never read it. HTTP Basic logins from [`~/.config/cjx/netrc`](docs/customize.md#sign-in-to-hosts-with-a-netrc-file) work the same way for every agent.
 - **Persistence is opt-in and explicit.** Agent home (OAuth tokens, history, caches) lives in a named container volume, not on your real filesystem.
 - **`.env` and `secrets/` denied at the Claude layer.** The cjx-base image ships a Claude Code managed-settings policy (`/etc/claude-code/managed-settings.json`) that blocks Claude Code's file tools from reading `.env`, `.env.*` and `secrets/**`, so credentials don't leak into the agent's context even when project read access is granted. The policy is Claude Code's own - codex has no read-deny to set, so it reads what the mount gives it.
@@ -62,24 +61,21 @@ LLM-driven agents read your prompt, your repo, and the web - and then act on wha
 | Network | Squid allowlist, port 443 only | Squid allowlist, port 443 only |
 | Privileges | No capabilities, read-only root, capped CPU / memory / PIDs | The same, inside the VM |
 | Credentials | Placeholder in the agent, value added by Squid | Placeholder in the agent, value added by Squid |
-| Engines | Podman, Docker | Podman with `crun-krun` |
+| Engine | Podman | Podman with `crun-krun` |
 
 As a container it's a *practical* boundary, not a defence against a kernel exploit. [MicroVM](docs/engines.md#microvm) covers what `--vm` needs.
 
 ## Quick start
 
-### 1. Install a container engine
+### 1. Install Podman
 
-cjx drives [Podman 4+](https://podman.io/docs/installation) rootless or
-[Docker](https://docs.docker.com/engine/install/) with a rootful daemon. **Podman
-rootless is the recommended one**; see [Engine selection](docs/engines.md#engine-selection) for
-what differs.
+cjx drives [Podman 4+](https://podman.io/docs/installation) rootless.
 
 - **Linux:** `sudo dnf install podman` / `sudo pacman -S podman` / `sudo apt install podman`
 - **macOS (Apple Silicon):** `brew install podman`, then `podman machine init && podman machine start`
 - **Windows:** Native Windows is not supported. cjx is untested on WSL2 but should work in theory: install podman inside the WSL distribution and keep project files inside the WSL filesystem rather than under `/mnt/c/...` for usable bind-mount performance. Reports welcome.
 
-Verify with `podman info` (or `docker info`) - it should print without errors.
+Verify with `podman info` - it should print without errors.
 
 ### 2. Install cjx
 
@@ -145,9 +141,7 @@ the sandbox. [Signing in](docs/sign-in.md) walks through both.
 
 Run `cjx` with no arguments on a terminal and it opens a menu. Pick a command,
 tick its flags with space and run it with Enter. `run` asks for the agent first.
-The `engine` line under the commands switches between the engines you have
-installed, and cjx remembers the choice for later runs. Redirected or in CI,
-`cjx` prints the command list instead.
+Redirected or in CI, `cjx` prints the command list instead.
 
 | Command | When to use it |
 |---|---|
@@ -166,7 +160,7 @@ installed, and cjx remembers the choice for later runs. Redirected or in CI,
 | Page | What it covers |
 |---|---|
 | [Signing in](docs/sign-in.md) | First login for Claude Code, pi.dev and codex |
-| [Engines, volumes and archives](docs/engines.md) | Podman or Docker, moving logins between engines and machines, the microVM |
+| [Volumes, archives and the microVM](docs/engines.md) | Home volumes, moving logins between machines, the microVM |
 | [Customize](docs/customize.md) | Your own agents and modes, the allowlist, MCP servers |
 | [Update and uninstall](docs/update-and-uninstall.md) | Rebuilding images, removing cjx |
 | [Troubleshooting](docs/troubleshooting.md) | Error messages and what to do about them |

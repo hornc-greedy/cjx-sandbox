@@ -135,8 +135,7 @@ each server at 127.0.0.1 on its usual port.
 
 Squid's port sits on your loopback too, so the agent signs in to it with a
 password cjx makes for each session. Under `--no-firewall` the agent also reaches
-the internet directly and resolves names. The mode needs Podman with pasta 2026_01_20 or newer, and
-under Docker cjx refuses it. Like any program on your machine, the agent can use
+the internet directly and resolves names. The mode needs pasta 2026_01_20 or newer. Like any program on your machine, the agent can use
 the whole API of the model server.
 
 ## Set variables and arguments for a mode

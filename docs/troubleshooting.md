@@ -9,21 +9,11 @@ value with `cjx config`.
 
 **`Error: no podman machine is running`.** macOS only. The Podman VM is stopped; start it with `podman machine start`. cjx checks this before it touches anything else, so you get this line instead of a raw podman error further in. A macOS setup with no local machine at all - a remote `CONTAINER_HOST`, for instance - is left alone.
 
-**`Error: docker daemon not reachable`.** The Docker CLI is installed but the
-daemon is not answering - start it (`sudo systemctl start docker`, or Docker
-Desktop) and check your user is in the `docker` group.
-
-**`rootless Docker maps you to root inside the container`** or **`docker with
-userns-remap cannot give the agent your uid`.** cjx refuses these two Docker
-setups rather than half-sandboxing under them. Install Podman, or run cjx against
-a plain rootful daemon.
-
 **Clock drift inside the container.** Podman on macOS runs a VM whose clock stops
 while the Mac sleeps, and TLS then fails with a certificate that is "not yet
-valid". cjx re-syncs it on every run. Docker Desktop has the same failure mode but
-no equivalent hook - restart Docker Desktop if you see it.
+valid". cjx re-syncs it on every run.
 
-**Container builds fail with network errors.** Image builds run on your host network. Under Podman cjx passes `--http-proxy=false` to the build, so host proxy env vars are *not* forwarded into it - set proxies inside the build itself (e.g., `ENV http_proxy=...` in the Containerfile) if your build needs them. Docker has no such switch and takes its build proxies from `~/.docker/config.json`.
+**Container builds fail with network errors.** Image builds run on your host network. cjx passes `--http-proxy=false` to the build, so host proxy env vars are *not* forwarded into it - set proxies inside the build itself (e.g., `ENV http_proxy=...` in the Containerfile) if your build needs them.
 
 **Behind a corporate HTTP proxy at runtime.** cjx auto-detects `https_proxy` / `http_proxy` from the shell that launches it and, if the proxy is reachable (1s TCP probe), wires it into the firewall as a Squid `cache_peer parent` so the sandbox can reach the allow-listed hosts through it. When the same env vars are set but unreachable (e.g., a `.zshrc` entry while you're working from home), the probe falls back to direct out.
 

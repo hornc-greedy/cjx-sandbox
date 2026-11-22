@@ -9,13 +9,13 @@ Using cjx is covered in the [README](README.md) and under [docs/](docs/).
 Open an [issue](https://github.com/hornc-greedy/cjx-sandbox/issues) with:
 
 - the output of `cjx --version`
-- the engine and its version (`podman version` or `docker version`)
+- the output of `podman version`
 - your operating system
 - the command you ran and its complete output
 
 ## Development
 
-You need Go in the version `go.mod` names, Podman or Docker to try a change, and
+You need Go in the version `go.mod` names, Podman to try a change, and
 pre-commit.
 
 ```bash
@@ -86,7 +86,7 @@ Build contexts (`container/Containerfile`, `container/entrypoint.sh`, `container
 
 `cjx update` does, in order:
 
-1. `image.BuildBase` with the engine's pull flag (`--pull=newer` under Podman, `--pull` under Docker) - rebuild `cjx-base`, layer cache OK.
+1. `image.BuildBase` with `--pull=newer` - rebuild `cjx-base`, layer cache OK.
 2. `image.BuildFirewall` with the same flag - rebuild `cjx-firewall`, layer cache OK.
 3. For every agent image you have already built: `image.BuildAgent --no-cache` then `image.BuildUser --no-cache`, both with the pull flag. `--no-cache` because the install step pulls fresh installer versions that the layer cache would freeze.
 4. Remove the dangling images those rebuilds leave behind.
@@ -96,10 +96,10 @@ Build contexts (`container/Containerfile`, `container/entrypoint.sh`, `container
 Every `cjx run` provisions its own Squid container and network, `--no-firewall` included:
 
 - Container: `cjx-firewall-<agent>-<mode>-<pid>`
-- Network: `cjx-net-<agent>-<mode>-<pid>` (`--internal`, L2-isolated; Podman also gets `--disable-dns`, which Docker has no equivalent for - the network has no way out either way). Under `--no-firewall` it is an ordinary network with a route out.
+- Network: `cjx-net-<agent>-<mode>-<pid>` (`--internal` and `--disable-dns`, so the network has no way out and no name resolution). Under `--no-firewall` it is an ordinary network with a route out.
 - Cache dir: `~/.cache/cjx/firewall/<agent>-<mode>-<pid>/` (`~/Library/Caches/cjx/...` on macOS) with `owner.lock` (kernel-flock), `allowlist` (Squid `dstdomain`) and `squid.conf`, which `squidConfig` writes for the session and Squid reads from `/etc/cjx`
 
-The agent container joins the session network, and Squid joins both the session network and the default outbound one (`podman` or `bridge`) so it can reach the upstream. Podman attaches both at `run`; Docker takes one there and gets the second through `network connect`. Squid serves only clients from the session network's subnets (`acl session src`, read with `NetworkSubnets`), so no other container on the default network can use it. `HTTP_PROXY` / `HTTPS_PROXY` env vars inside the agent container point at Squid by IP (`http://<inspected-IP>:8080`). Under `--no-firewall` the session's `squid.conf` lets every host through, and whatever ignores those variables goes out directly.
+The agent container joins the session network, and Squid joins both the session network and the default outbound one (`podman`) so it can reach the upstream. Podman attaches both at `run`. Squid serves only clients from the session network's subnets (`acl session src`, read with `NetworkSubnets`), so no other container on the default network can use it. `HTTP_PROXY` / `HTTPS_PROXY` env vars inside the agent container point at Squid by IP (`http://<inspected-IP>:8080`). Under `--no-firewall` the session's `squid.conf` lets every host through, and whatever ignores those variables goes out directly.
 
 When `cjx run` exits, `defer session.Stop()` removes the container, the network and the session dir. If the process is `kill -9`'d, the kernel releases the flock and the next `cjx run` sweeps the orphan dir (`pruneDeadSessions`).
 
@@ -174,12 +174,9 @@ otherwise set IPv6 routes in a namespace where IPv6 is off.
 ### How your uid reaches the container
 
 The agent has to read and write the bind-mounted project as you. Rootless Podman
-gets there with `--userns keep-id:uid=1000,gid=1000`; rootful Docker already runs
-containers with host uids, so cjx passes `--user <your uid>:<your gid>` instead.
-Under Docker, if your uid or gid is not 1000, a home volume the agent cannot write
-is handed over with a one-off `chown`, because the engine seeds it from the image
-with owner 1000. A volume the agent can already write is left alone - that is
-where its login lives. Podman's keep-id needs no chown.
+gets there with `--userns keep-id:uid=1000,gid=1000`, which maps whatever host
+user runs cjx onto the image's user 1000. The home volume, which the engine seeds
+from the image with owner 1000, therefore needs no chown.
 
 ### MicroVM
 
@@ -199,7 +196,6 @@ where its login lives. Podman's keep-id needs no chown.
 
 The image, the home volume and the session network are the same as without
 `--vm`, so nothing is rebuilt, and Squid keeps running as a plain container.
-Under Docker `runAgent` refuses `--vm` before it asks the engine for anything.
 
 The socket relay, TSI, is crun's default. `krun.use_passt` is its documented
 alternative, and passt is the network Podman gives rootless containers, so on

@@ -1,30 +1,13 @@
-# Engines, volumes and archives
+# Volumes, archives and the microVM
 
-Which runtime cjx drives, what that means for your images and logins, and how to
-carry a home volume to another engine, another machine or a backup.
+Where an agent's login lives, how to carry it to another machine or into a
+backup, and what `--vm` needs.
 
-## Engine selection
+## Home volumes and archives
 
-cjx uses Podman when it is installed and falls back to Docker. Override with
-`--engine podman` / `--engine docker`, or set `CJX_ENGINE` in your shell.
-
-Two Docker configurations are **refused**, not worked around:
-
-- **rootless Docker** maps you to uid 0 inside the container and everything else
-  into a subuid range, which is the reverse of what the sandbox needs.
-- **`--userns-remap`** shifts every container uid into the `dockremap` range, so
-  the agent cannot own the bind-mounted project.
-
-Both print one line naming the reason and pointing at Podman.
-
-**Images and volumes are per engine.** Podman and Docker keep separate stores, so
-switching engines means a second set of images and a second set of home volumes.
-`cjx update`, `cjx prune`, `cjx status` and `cjx uninstall` act only on the
-engine they are run with, and each of them names that engine in its output.
-
-**Switching in the menu holds.** Pick the `engine` line in the menu and cjx
-remembers it: the next run uses that engine too, until you pick the other one
-or name one with `--engine` or `CJX_ENGINE`, which both still win.
+Each mode keeps its login, history and caches in a home volume of its own, such
+as `cjx-home-claude-subscription`. `cjx status` lists them, and `cjx prune`
+offers to remove the ones no mode uses any more.
 
 **`cjx export` and `cjx import` move a volume through a file**, to another
 machine or into a backup:
@@ -69,8 +52,7 @@ microVM instead of a plain container. The agent then runs on a kernel of its own
 separate from the host's, and keeps its sandbox inside the VM. It still runs as
 `agent` on a read-only root. The VM takes the agent's memory limit as its RAM
 and, from crun 1.27 on, its CPU limit as vCPUs. Squid stays an ordinary
-container. cjx supports this only with Podman, through crun and the `crun-krun`
-package, and refuses `--vm` under Docker. The VM has a network and a loopback of
+container. It needs crun with the `crun-krun` package. The VM has a network and a loopback of
 its own, so tests and dev servers that pick a free port work as in a container.
 In a mode with local models it shares the container's network instead, where a
 server on a port the system picks cannot be reached.
