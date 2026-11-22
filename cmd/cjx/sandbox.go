@@ -209,6 +209,7 @@ func buildRunArgs(e *engine.Engine, r sandboxRun) []string {
 		args = append(args, "/bin/bash")
 	} else {
 		args = append(args, a.Binary)
+		args = append(args, m.Args...)
 		// --add-dir is Claude-specific; other agents just get the mount.
 		if a.Name == agentNameClaude {
 			for _, d := range r.addDirs {

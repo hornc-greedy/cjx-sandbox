@@ -172,6 +172,16 @@ func TestBuildRunArgs(t *testing.T) {
 		}
 	})
 
+	t.Run("mode args follow the agent's binary", func(t *testing.T) {
+		mode := config.Mode{Args: []string{"-c", "model_provider=ollama"}}
+		args := strings.Join(buildRunArgs(eng, sandboxRun{
+			Agent: a, Mode: mode, Workdir: "/tmp/cwd",
+		}), " ")
+		if want := "/bin/test -c model_provider=ollama"; !strings.Contains(args, want) {
+			t.Errorf("missing %q in %s", want, args)
+		}
+	})
+
 	t.Run("mode resource limits override agent and defaults", func(t *testing.T) {
 		agent := config.Agent{Name: "test", Binary: "/bin/test", CPUs: 4, Memory: "8g"}
 		mode := config.Mode{Memory: "16g", PIDs: 1024}

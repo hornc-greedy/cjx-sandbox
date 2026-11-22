@@ -139,10 +139,11 @@ the internet directly and resolves names. The mode needs Podman with pasta 2026_
 under Docker cjx refuses it. Like any program on your machine, the agent can use
 the whole API of the model server.
 
-## Set variables for a mode
+## Set variables and arguments for a mode
 
-`env` gives the agent variables in one mode. The block below points Claude Code
-at a local Ollama, with the variables Ollama's docs name:
+`env` gives the agent variables in one mode, and `args` puts arguments after its
+command. The block below points Claude Code at a local Ollama, with the variables
+Ollama's docs name:
 
 ```toml
 [[agent]]
@@ -155,7 +156,8 @@ name = "claude"
   env = { ANTHROPIC_BASE_URL = "http://localhost:11434", ANTHROPIC_AUTH_TOKEN = "ollama", ANTHROPIC_API_KEY = "" }
 ```
 
-A variable a credential fills with its placeholder keeps the placeholder.
+For codex the same works with `args = ["-c", "model_provider=ollama"]`. A
+variable a credential fills with its placeholder keeps the placeholder.
 
 ## Extend the allowlist
 
