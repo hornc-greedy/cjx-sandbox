@@ -229,31 +229,47 @@ func EnsureAgent(ctx context.Context, e *engine.Engine, a config.Agent) (bool, e
 // EnsureUser rebuilds the user layer when its build context or the agent image
 // underneath it has changed.
 func EnsureUser(ctx context.Context, e *engine.Engine, a config.Agent) error {
-	if !e.Exists(engine.Image, UserTag(a)) {
-		return BuildUser(ctx, e, a)
+	dir, hash, err := userLayer(ctx, e, a)
+	if err != nil {
+		return err
 	}
-	// Nothing can drift for an agent that has no layer of its own.
+	if dir != "" && e.Exists(engine.Image, UserTag(a)) &&
+		hash == e.ImageLabel(ctx, UserTag(a), driftHashLabel) {
+		return nil
+	}
+	return stackUser(ctx, e, a, dir, hash)
+}
+
+// BuildUser stacks the user's own Containerfile on the agent image, or retags
+// when there is nothing to stack.
+func BuildUser(ctx context.Context, e *engine.Engine, a config.Agent, extraArgs ...string) error {
+	dir, hash, err := userLayer(ctx, e, a)
+	if err != nil {
+		return err
+	}
+	return stackUser(ctx, e, a, dir, hash, extraArgs...)
+}
+
+// userLayer is the directory of the user's own Containerfile for a, and the
+// drift hash a build of it carries. dir is "" when a has nothing to stack.
+func userLayer(ctx context.Context, e *engine.Engine, a config.Agent) (dir, hash string, err error) {
+	// Only mcp = true agents get the shared mcp-server layer; others alias the agent image.
 	if !a.Mcp {
-		return e.Run(ctx, "tag", AgentTag(a), UserTag(a))
+		return "", "", nil
 	}
 	userCF := config.Path("mcp-server", "Containerfile")
 	if _, err := os.Stat(userCF); errors.Is(err, fs.ErrNotExist) {
-		return e.Run(ctx, "tag", AgentTag(a), UserTag(a))
+		return "", "", nil
 	} else if err != nil {
-		return err
+		return "", "", err
 	}
 	agentDigest, err := e.ImageDigest(ctx, AgentTag(a))
 	if err != nil {
-		return err
+		return "", "", err
 	}
-	want, err := userDriftHash(filepath.Dir(userCF), agentDigest)
-	if err != nil {
-		return err
-	}
-	if want == e.ImageLabel(ctx, UserTag(a), driftHashLabel) {
-		return nil
-	}
-	return BuildUser(ctx, e, a)
+	dir = filepath.Dir(userCF)
+	hash, err = userDriftHash(dir, agentDigest)
+	return dir, hash, err
 }
 
 // Install runs with HOME=/opt/cjx/stash so it survives the home-volume overlay.
@@ -280,39 +296,24 @@ func agentContainerfile(a config.Agent) string {
 	return b.String()
 }
 
-// BuildUser stacks the user's own Containerfile on the agent image, or retags
-// when there is nothing to stack.
-func BuildUser(ctx context.Context, e *engine.Engine, a config.Agent, extraArgs ...string) error {
-	// Only mcp = true agents get the shared mcp-server layer; others alias the agent image.
-	if !a.Mcp {
+// stackUser builds the user layer from dir with hash as its label, or retags the
+// agent image when dir is "".
+func stackUser(
+	ctx context.Context, e *engine.Engine, a config.Agent, dir, hash string, extraArgs ...string,
+) error {
+	if dir == "" {
 		return e.Run(ctx, "tag", AgentTag(a), UserTag(a))
 	}
-	userCF := config.Path("mcp-server", "Containerfile")
-	if _, err := os.Stat(userCF); errors.Is(err, fs.ErrNotExist) {
-		return e.Run(ctx, "tag", AgentTag(a), UserTag(a))
-	} else if err != nil {
-		return err
-	}
-
-	agentDigest, err := e.ImageDigest(ctx, AgentTag(a))
-	if err != nil {
-		return err
-	}
-	hash, err := userDriftHash(filepath.Dir(userCF), agentDigest)
-	if err != nil {
-		return err
-	}
-
 	tmp, err := os.MkdirTemp("", "cjx-build-user-*")
 	if err != nil {
 		return err
 	}
 	defer func() { _ = os.RemoveAll(tmp) }()
 
-	if err := os.CopyFS(tmp, os.DirFS(filepath.Dir(userCF))); err != nil {
+	if err := os.CopyFS(tmp, os.DirFS(dir)); err != nil {
 		return err
 	}
-	userContent, err := os.ReadFile(userCF)
+	userContent, err := os.ReadFile(filepath.Join(dir, "Containerfile"))
 	if err != nil {
 		return err
 	}
