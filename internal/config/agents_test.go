@@ -517,10 +517,6 @@ func TestLoadAgentsHasCodex(t *testing.T) {
 		local.ModelFlag != "-m" {
 		t.Errorf("codex Local mode = %+v", local)
 	}
-	// codex runs its commands in bubblewrap, which Docker denies the namespace for.
-	if !codex.NeedsUserns {
-		t.Error("codex needs_userns = false, want true")
-	}
 	if got := VolumeName(*codex, codex.Modes[0]); got != "cjx-home-codex-subscription" {
 		t.Errorf("volume = %q, want cjx-home-codex-subscription", got)
 	}

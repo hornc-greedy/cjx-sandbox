@@ -83,9 +83,6 @@ binary = "codex"
 install = "curl -fsSL https://chatgpt.com/codex/install.sh | sh"
 # codex records its background app-server by calling ps, which the slim base image lacks.
 packages = ["procps"]
-# codex wraps every command it runs in a bubblewrap sandbox, and Docker denies
-# the user namespace that needs until the seccomp filter comes off.
-needs_userns = true
 allow_hosts = [
   "*.openai.com",
   "chatgpt.com",

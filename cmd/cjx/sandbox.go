@@ -167,9 +167,6 @@ func buildRunArgs(e *engine.Engine, r sandboxRun) []string {
 		// which only libkrun's socket relay shares with the guest.
 		args = append(args, e.VMArgs(limits.CPUs, len(m.LocalPorts) == 0)...)
 	}
-	if a.NeedsUserns {
-		args = append(args, e.UserNamespaceArgs()...)
-	}
 	// cjx sets or blanks the proxy variables itself.
 	args = append(args, e.NoProxyInjectArgs()...)
 	if r.MCPPath != "" {

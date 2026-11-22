@@ -18,15 +18,6 @@ userns-remap cannot give the agent your uid`.** cjx refuses these two Docker
 setups rather than half-sandboxing under them. Install Podman, or run cjx against
 a plain rootful daemon.
 
-**`Codex Linux sandbox uses bubblewrap and needs access to create user
-namespaces`.** Docker only. codex wraps every command it runs in a bubblewrap
-sandbox, which needs a user namespace, and Docker's default seccomp profile
-denies one to a container without `CAP_SYS_ADMIN`. `needs_userns = true` in the
-agent block takes the seccomp filter off that agent's runs; `--cap-drop=ALL`,
-no-new-privileges, the read-only rootfs and the allow-listed proxy stay. The
-built-in codex sets it. Podman gives a rootless container its own user namespace
-and ignores the key.
-
 **Clock drift inside the container.** Podman on macOS runs a VM whose clock stops
 while the Mac sleeps, and TLS then fails with a certificate that is "not yet
 valid". cjx re-syncs it on every run. Docker Desktop has the same failure mode but

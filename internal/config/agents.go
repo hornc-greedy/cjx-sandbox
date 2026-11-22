@@ -34,7 +34,6 @@ type Agent struct {
 	Install     string   `toml:"install"`
 	Packages    []string `toml:"packages"`
 	Mcp         bool     `toml:"mcp"`
-	NeedsUserns bool     `toml:"needs_userns"`
 	EnvPrefixes []string `toml:"env_prefixes"`
 	AllowHosts  []string `toml:"allow_hosts"`
 	Volume      string   `toml:"volume"`

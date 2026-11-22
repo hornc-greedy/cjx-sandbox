@@ -56,11 +56,6 @@ func (e *Engine) SecurityArgs() []string {
 // reads and writes the bind-mounted project as that user.
 func (e *Engine) IdentityArgs() []string { return identity }
 
-// UserNamespaceArgs are the flags an agent needs to create a user namespace.
-// Codex wraps every command it runs in a bubblewrap sandbox, which needs one.
-// Rootless Podman containers already have theirs, so they get no flags.
-func (e *Engine) UserNamespaceArgs() []string { return nil }
-
 // PublishedPort is the host port a container's TCP port is published on.
 func (e *Engine) PublishedPort(ctx context.Context, container string, port int) (int, error) {
 	out, err := exec.CommandContext(ctx, bin,

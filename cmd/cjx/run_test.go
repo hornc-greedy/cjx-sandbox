@@ -699,18 +699,3 @@ func mustEngine(t *testing.T) *engine.Engine {
 	e := engine.New()
 	return e
 }
-
-// A rootless Podman container has a user namespace already, so the agent that
-// wants one needs nothing added to the run.
-func TestBuildRunArgsKeepsPodmanSeccompForAUserNamespace(t *testing.T) {
-	args := buildRunArgs(mustEngine(t), sandboxRun{
-		Agent:   config.Agent{Name: "codex", Binary: "codex", NeedsUserns: true},
-		Mode:    config.Mode{},
-		Workdir: "/cwd",
-	})
-	if slices.ContainsFunc(args, func(s string) bool {
-		return strings.Contains(s, "seccomp")
-	}) {
-		t.Errorf("podman run touched seccomp: %v", args)
-	}
-}
