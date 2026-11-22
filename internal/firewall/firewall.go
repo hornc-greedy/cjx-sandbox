@@ -37,28 +37,27 @@ type Session struct {
 	lock         *flock.Flock
 }
 
-// sessionKey tags a cjx instance with engine/agent/mode/pid. The engine belongs
-// in it because the cache directory is on the host, visible to both, while the
-// containers it names are in one store.
-func sessionKey(e *engine.Engine, a config.Agent, m config.Mode, pid int) string {
-	return fmt.Sprintf("%s-%s-%s-%d", e.Name(), a.Name, m.Name, pid)
+// A sessionKey tags a cjx instance with engine, agent, mode and pid, and every
+// name of the session derives from it. The engine belongs in it because the
+// cache directory is on the host, visible to both, while the containers it
+// names are in one store.
+type sessionKey string
+
+func newSessionKey(e *engine.Engine, a config.Agent, m config.Mode, pid int) sessionKey {
+	return sessionKey(fmt.Sprintf("%s-%s-%s-%d", e.Name(), a.Name, m.Name, pid))
 }
 
-func sessionContainerName(e *engine.Engine, a config.Agent, m config.Mode, pid int) string {
-	return "cjx-firewall-" + sessionKey(e, a, m, pid)
+func (k sessionKey) container() string      { return "cjx-firewall-" + string(k) }
+func (k sessionKey) agentContainer() string { return "cjx-session-" + string(k) }
+func (k sessionKey) network() string        { return "cjx-net-" + string(k) }
+
+func (k sessionKey) dir() string {
+	return filepath.Join(config.CacheDir(), "firewall", string(k))
 }
 
 // AgentContainerName names the agent container so status can count it.
 func AgentContainerName(e *engine.Engine, a config.Agent, m config.Mode, pid int) string {
-	return "cjx-session-" + sessionKey(e, a, m, pid)
-}
-
-func sessionNetworkName(e *engine.Engine, a config.Agent, m config.Mode, pid int) string {
-	return "cjx-net-" + sessionKey(e, a, m, pid)
-}
-
-func sessionDir(e *engine.Engine, a config.Agent, m config.Mode, pid int) string {
-	return filepath.Join(config.CacheDir(), "firewall", sessionKey(e, a, m, pid))
+	return newSessionKey(e, a, m, pid).agentContainer()
 }
 
 // Start provisions the Squid container for one run and the way the agent
@@ -75,13 +74,13 @@ func start(
 	ctx context.Context, e *engine.Engine, a config.Agent, m config.Mode, p Policy,
 	viaMachine bool,
 ) (*Session, error) {
-	pid := os.Getpid()
+	key := newSessionKey(e, a, m, os.Getpid())
 	pruneDeadSessions(e)
 
 	s := &Session{
 		eng:       e,
-		container: sessionContainerName(e, a, m, pid),
-		dir:       sessionDir(e, a, m, pid),
+		container: key.container(),
+		dir:       key.dir(),
 	}
 
 	// 0o755: bind-mounted, needs world-traverse.
@@ -102,7 +101,7 @@ func start(
 	if len(p.LocalPorts) > 0 {
 		err = s.startOnLoopback(ctx, p, viaMachine)
 	} else {
-		s.network = sessionNetworkName(e, a, m, pid)
+		s.network = key.network()
 		err = s.startOnNetwork(ctx, p)
 	}
 	if err != nil {
@@ -242,17 +241,17 @@ func pruneDeadSessions(e *engine.Engine) {
 		if !ent.IsDir() || !strings.HasPrefix(ent.Name(), e.Name()+"-") {
 			continue
 		}
-		dir := filepath.Join(root, ent.Name())
-		l := flock.New(filepath.Join(dir, "owner.lock"))
+		key := sessionKey(ent.Name())
+		l := flock.New(filepath.Join(key.dir(), "owner.lock"))
 		locked, lockErr := l.TryLock()
 		if lockErr != nil || !locked {
 			_ = l.Close()
 			continue
 		}
 		_ = l.Close()
-		e.Remove(engine.Container, "cjx-firewall-"+ent.Name())
-		e.Remove(engine.Network, "cjx-net-"+ent.Name())
-		_ = os.RemoveAll(dir)
+		e.Remove(engine.Container, key.container())
+		e.Remove(engine.Network, key.network())
+		_ = os.RemoveAll(key.dir())
 	}
 }
 

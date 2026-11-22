@@ -120,12 +120,8 @@ func TestSessionNamesCarryTheEngine(t *testing.T) {
 	}
 	a := config.Agent{Name: "claude"}
 	m := config.Mode{Name: "subscription"}
-	for _, got := range []string{
-		sessionContainerName(e, a, m, 42),
-		AgentContainerName(e, a, m, 42),
-		sessionNetworkName(e, a, m, 42),
-		sessionDir(e, a, m, 42),
-	} {
+	key := newSessionKey(e, a, m, 42)
+	for _, got := range []string{key.container(), key.agentContainer(), key.network(), key.dir()} {
 		if !strings.Contains(got, engine.Podman+"-claude-subscription-42") {
 			t.Errorf("%q does not carry engine, agent, mode and pid", got)
 		}
