@@ -93,10 +93,10 @@ func migrateHomes(cmd *cobra.Command, to string) error {
 	// tar lives in the base image, and the target needs that image to run cjx at
 	// all, so building it here costs the user nothing they would not pay later.
 	if err := image.EnsureBase(ctx, source); err != nil {
-		return err
+		return fmt.Errorf("%s: %w", source.Name(), err)
 	}
 	if err := image.EnsureBase(ctx, target); err != nil {
-		return err
+		return fmt.Errorf("%s: %w", target.Name(), err)
 	}
 
 	w := tabwriter.NewWriter(cmd.OutOrStdout(), 0, 0, 2, ' ', 0)

@@ -191,7 +191,7 @@ func carryHomeOver(ctx context.Context, e *engine.Engine, a config.Agent, m conf
 		return nil
 	}
 	if err := image.EnsureBase(ctx, src); err != nil {
-		return err
+		return fmt.Errorf("%s: %w", src.Name(), err)
 	}
 	if err := e.EnsureHomeVolume(ctx, volume, image.Base); err != nil {
 		return err
