@@ -57,6 +57,7 @@ type Mode struct {
 	Env         map[string]string `toml:"env"`         // variables the agent gets in this mode
 	Args        []string          `toml:"args"`        // arguments after the agent's binary
 	ModelFlag   string            `toml:"model_flag"`  // flag that hands over the chosen local model
+	HostEnv     []string          `toml:"host_env"`    // variables the host's value replaces in env
 }
 
 // A Credential maps to one [[agent.mode.credential]] block. It is a secret the
@@ -249,6 +250,11 @@ func validateAgents(agents []Agent) error {
 			for name := range m.Env {
 				if !envRE.MatchString(name) {
 					return fmt.Errorf("agent %q mode %q: invalid env %q", a.Name, m.Name, name)
+				}
+			}
+			for _, name := range m.HostEnv {
+				if !envRE.MatchString(name) {
+					return fmt.Errorf("agent %q mode %q: invalid host_env %q", a.Name, m.Name, name)
 				}
 			}
 			seen[m.Name] = true

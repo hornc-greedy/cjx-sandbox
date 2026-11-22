@@ -633,6 +633,18 @@ binary = "acme"
 	}
 }
 
+func TestValidateHostEnv(t *testing.T) {
+	agent := func(names ...string) []Agent {
+		return []Agent{{Name: "a", Modes: []Mode{{Name: "m", Volume: "v", HostEnv: names}}}}
+	}
+	if err := validateAgents(agent("CLAUDE_CODE_MAX_CONTEXT_TOKENS")); err != nil {
+		t.Errorf("a valid name was rejected: %v", err)
+	}
+	if err := validateAgents(agent("A-B")); err == nil || !strings.Contains(err.Error(), "host_env") {
+		t.Errorf("a bad name was accepted: %v", err)
+	}
+}
+
 func TestValidateModelFlag(t *testing.T) {
 	agent := func(flag string, ports ...int) []Agent {
 		return []Agent{{Name: "a", Modes: []Mode{{
