@@ -67,21 +67,18 @@ func configMenu() error {
 	}
 }
 
-// builtinHosts collects the hosts every agent and mode lets through, those of
-// their credentials among them, so the allowlist editor can reject an entry that
-// would collide with one of them.
+// builtinHosts collects the allowlist of every mode, sorted and without
+// repeats, so the allowlist editor can reject an entry that would collide with
+// one of them.
 func builtinHosts(agents []config.Agent) []string {
 	var hosts []string
 	for _, a := range agents {
-		hosts = append(hosts, a.AllowHosts...)
 		for _, m := range a.Modes {
-			hosts = append(hosts, m.AllowHosts...)
-			for _, c := range m.Credentials {
-				hosts = append(hosts, c.Hosts...)
-			}
+			hosts = append(hosts, allowlistFor(a, m)...)
 		}
 	}
-	return hosts
+	slices.Sort(hosts)
+	return slices.Compact(hosts)
 }
 
 func allowlistMenu(hosts, builtin []string) error {

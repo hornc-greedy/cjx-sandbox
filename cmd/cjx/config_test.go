@@ -49,7 +49,7 @@ func TestBuiltinHosts(t *testing.T) {
 		},
 	}}
 	got := builtinHosts(agents)
-	want := []string{"api.anthropic.com", "work.example.com", "api.example.com"}
+	want := []string{"api.anthropic.com", "api.example.com", "work.example.com"}
 	if len(got) != len(want) {
 		t.Fatalf("got %v, want %v", got, want)
 	}
