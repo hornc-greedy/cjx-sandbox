@@ -160,6 +160,18 @@ func TestBuildRunArgs(t *testing.T) {
 		}
 	})
 
+	t.Run("mode env reaches the agent", func(t *testing.T) {
+		mode := config.Mode{
+			Env: map[string]string{"ACME_URL": "http://localhost:11434", "ACME_KEY": ""},
+		}
+		args := strings.Join(buildRunArgs(eng, sandboxRun{
+			Agent: a, Mode: mode, Workdir: "/tmp/cwd",
+		}), " ")
+		if want := "-e ACME_KEY= -e ACME_URL=http://localhost:11434"; !strings.Contains(args, want) {
+			t.Errorf("missing %q in %s", want, args)
+		}
+	})
+
 	t.Run("mode resource limits override agent and defaults", func(t *testing.T) {
 		agent := config.Agent{Name: "test", Binary: "/bin/test", CPUs: 4, Memory: "8g"}
 		mode := config.Mode{Memory: "16g", PIDs: 1024}

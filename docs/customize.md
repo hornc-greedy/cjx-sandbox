@@ -139,6 +139,24 @@ the internet directly and resolves names. The mode needs Podman with pasta 2026_
 under Docker cjx refuses it. Like any program on your machine, the agent can use
 the whole API of the model server.
 
+## Set variables for a mode
+
+`env` gives the agent variables in one mode. The block below points Claude Code
+at a local Ollama, with the variables Ollama's docs name:
+
+```toml
+[[agent]]
+name = "claude"
+
+  [[agent.mode]]
+  name = "MyOllama"
+  volume = "claude-myollama"
+  local_ports = [11434]
+  env = { ANTHROPIC_BASE_URL = "http://localhost:11434", ANTHROPIC_AUTH_TOKEN = "ollama", ANTHROPIC_API_KEY = "" }
+```
+
+A variable a credential fills with its placeholder keeps the placeholder.
+
 ## Extend the allowlist
 
 Built-in hosts of the selected agent are merged in automatically. The `allowlist` file is for extras you actually need. Most setups need just the npm registry so `npx`-launched MCP servers can fetch their packages:

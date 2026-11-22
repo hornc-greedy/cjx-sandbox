@@ -3,6 +3,7 @@ package main
 import (
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -185,6 +186,9 @@ func buildRunArgs(e *engine.Engine, r sandboxRun) []string {
 	args = append(args, e.ProxyArgs()...)
 	for _, kv := range append(terminalEnv(), hostEnv(a, m)...) {
 		args = append(args, "-e", kv)
+	}
+	for _, name := range slices.Sorted(maps.Keys(m.Env)) {
+		args = append(args, "-e", name+"="+m.Env[name])
 	}
 	for _, c := range m.Credentials {
 		args = append(args, "-e", c.Env+"="+config.CredentialPlaceholder)
