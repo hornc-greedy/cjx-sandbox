@@ -387,8 +387,8 @@ func TestKnownVolumes(t *testing.T) {
 	}
 }
 
-// OpenCode connects any provider itself, so its Connect mode reaches the API
-// hosts of the common providers.
+// OpenCode connects a provider itself, so its Connect mode reaches the API hosts
+// of the common providers and its Copilot mode those of GitHub Copilot.
 func TestLoadAgentsHasOpenCode(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 	agents, err := LoadAgents()
@@ -399,12 +399,15 @@ func TestLoadAgentsHasOpenCode(t *testing.T) {
 		if a.Name != "opencode" {
 			continue
 		}
+		hosts := map[string][]string{}
 		for _, m := range a.Modes {
-			if m.Name == "Connect" && slices.Contains(m.AllowHosts, "api.anthropic.com") {
-				return
-			}
+			hosts[m.Name] = m.AllowHosts
 		}
-		t.Fatalf("opencode has no Connect mode for the providers: %+v", a.Modes)
+		if !slices.Contains(hosts["Connect"], "api.anthropic.com") ||
+			!slices.Contains(hosts["Copilot"], "*.githubcopilot.com") {
+			t.Fatalf("opencode lacks the Connect or Copilot mode: %+v", a.Modes)
+		}
+		return
 	}
 	t.Error("embedded default missing the opencode agent")
 }

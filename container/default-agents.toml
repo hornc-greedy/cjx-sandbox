@@ -101,6 +101,14 @@ allow_hosts = [
     "api.cerebras.ai",
   ]
 
+  # GitHub Copilot signs in with a device code through /connect and renews its
+  # own token, so the login stays in the home volume.
+  [[agent.mode]]
+  name = "Copilot"
+  display = "GitHub Copilot (opencode /connect)"
+  volume = "opencode-copilot"
+  allow_hosts = ["github.com", "api.github.com", "*.githubcopilot.com"]
+
   # Keys the firewall adds on the way to the API. The agent only holds a
   # placeholder.
   [[agent.mode]]

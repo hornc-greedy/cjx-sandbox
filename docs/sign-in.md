@@ -52,6 +52,10 @@ the key or login lands in the home volume. The firewall lets the API hosts of
 the common providers through. Another provider needs its host in the
 [allowlist](customize.md#extend-the-allowlist).
 
+In the mode *GitHub Copilot*, `/connect` signs in with a device code. Open the
+link it prints in your browser and enter the code. Copilot renews its own
+token, so the login stays in the home volume.
+
 The modes *Anthropic API key*, *OpenAI API key* and *OpenRouter API key* keep the
 key out of the sandbox. cjx asks for it on the first run, and the firewall adds
 it on the way to the API, see [Add a credential](customize.md#add-a-credential).
