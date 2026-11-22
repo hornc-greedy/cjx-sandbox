@@ -148,7 +148,9 @@ A mode with `local_ports` starts `firewall.Start` on loopback instead of a sessi
 network. Squid runs with `--network pasta` and `-p 127.0.0.1::8080`, Podman picks
 the host port, and `PublishedPort` reads it back. The agent runs with
 `--network pasta:--splice-only,-T,<squid port>,-T,<model port>` and `--dns=none`,
-so it has only the loopback with those forwards, no route and no DNS. Its proxy URL
+so it has only the loopback with those forwards, no route and no DNS. IPv6 is off
+in its namespace, because pasta would forward `::1` to the host's `::1`, where a
+server bound to 127.0.0.1 does not listen, and `localhost` then fails. Its proxy URL
 contains a user and a password made per session, which reach Squid as
 `CJX_PROXY_AUTH`. The entrypoint hashes the password with `openssl passwd -apr1`
 for `basic_ncsa_auth`, since every local process can reach that port. The agent's
@@ -160,7 +162,8 @@ listens on each model port as an accelerator in front of
 `host.containers.internal`, which gvproxy maps to the Mac's 127.0.0.1. Those
 ports are published as well, and the agent's forward becomes
 `-T,<model port>:<published port>`. Under `--no-firewall` the agent's pasta keeps
-its tap device and leaves out `--splice-only`.
+its tap device, leaves out `--splice-only` and runs with `-4`, since it would
+otherwise set IPv6 routes in a namespace where IPv6 is off.
 
 ### How your uid reaches the container
 

@@ -162,7 +162,10 @@ func TestStartOnLoopback(t *testing.T) {
 	}
 	defer Stop(s)
 
-	want := []string{"--network", "pasta:--splice-only,-T,41929,-T,11434", "--dns=none"}
+	want := []string{
+		"--network", "pasta:--splice-only,-T,41929,-T,11434", "--dns=none",
+		"--sysctl=net.ipv6.conf.all.disable_ipv6=1",
+	}
 	if got := s.AgentNetworkArgs(); !slices.Equal(got, want) {
 		t.Errorf("agent network = %q, want %q", got, want)
 	}
@@ -201,7 +204,9 @@ func TestStartOnLoopbackViaMachine(t *testing.T) {
 	}
 	defer Stop(s)
 
-	want := []string{"--network", "pasta:-T,41929,-T,11434:40001"}
+	want := []string{
+		"--network", "pasta:-4,-T,41929,-T,11434:40001", "--sysctl=net.ipv6.conf.all.disable_ipv6=1",
+	}
 	if got := s.AgentNetworkArgs(); !slices.Equal(got, want) {
 		t.Errorf("agent network = %q, want %q", got, want)
 	}

@@ -32,8 +32,7 @@ the models your Ollama has:
 curl -s http://127.0.0.1:11434/api/tags | jq '{providers:{ollama:{baseUrl:"http://127.0.0.1:11434/v1",api:"openai-completions",apiKey:"ollama",models:[.models[]|{id:.name}]}}}' > ~/.pi/agent/models.json
 ```
 
-Run it again after you pull another model. The address is 127.0.0.1, not
-localhost, which may resolve to ::1 in the sandbox, where nothing listens.
+Run it again after you pull another model.
 
 **codex** signs in with a device code, since its browser callback cannot reach
 into the sandbox either. Turn on device code login once in your ChatGPT security

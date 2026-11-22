@@ -566,7 +566,8 @@ func TestRunAgentReachesLocalModelsThroughPasta(t *testing.T) {
 		return strings.HasPrefix(s, "run --rm")
 	})]
 	for _, want := range []string{
-		"--network pasta:--splice-only,-T,41929,-T,11434 --dns=none",
+		"--network pasta:--splice-only,-T,41929,-T,11434 --dns=none " +
+			"--sysctl=net.ipv6.conf.all.disable_ipv6=1",
 		"-e HTTPS_PROXY ",
 	} {
 		if !strings.Contains(sandbox, want) {

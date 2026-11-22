@@ -190,13 +190,20 @@ func (s *Session) startOnLoopback(ctx context.Context, p Policy, viaMachine bool
 		}
 		forwards = append(forwards, "-T", target)
 	}
+	// pasta forwards ::1 to the host's ::1, where a server bound to 127.0.0.1 does
+	// not listen. Without IPv6, localhost can only mean 127.0.0.1.
+	noIPv6 := "--sysctl=net.ipv6.conf.all.disable_ipv6=1"
 	if p.Open {
-		s.agentNetwork = []string{"--network", "pasta:" + strings.Join(forwards, ",")}
+		// With its tap device pasta would set IPv6 routes the sysctl forbids.
+		forwards = append([]string{"-4"}, forwards...)
+		s.agentNetwork = []string{"--network", "pasta:" + strings.Join(forwards, ","), noIPv6}
 		return nil
 	}
 	// Without a tap device there is no route to a name server.
 	forwards = append([]string{"--splice-only"}, forwards...)
-	s.agentNetwork = []string{"--network", "pasta:" + strings.Join(forwards, ","), "--dns=none"}
+	s.agentNetwork = []string{
+		"--network", "pasta:" + strings.Join(forwards, ","), "--dns=none", noIPv6,
+	}
 	return nil
 }
 
