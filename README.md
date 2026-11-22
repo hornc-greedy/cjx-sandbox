@@ -64,7 +64,7 @@ LLM-driven agents read your prompt, your repo, and the web - and then act on wha
 
 As a container it's a *practical* boundary, not a defence against a kernel exploit. [MicroVM](docs/engines.md#microvm) covers what `--vm` needs.
 
-## Get started
+## Quick start
 
 ### 1. Install a container engine
 
@@ -115,7 +115,7 @@ cjx run
 cjx asks which agent to start, then brings it up. The answer is remembered, so
 the next `cjx run` goes straight in, and `--select` brings the question back when
 you want to switch. Running `cjx` with no arguments opens a menu that does the
-same thing - see [Commands at a glance](#commands-at-a-glance).
+same thing - see [Commands](#commands).
 
 The variables that name your terminal, such as `TERM_PROGRAM` and `COLORTERM`,
 reach the sandbox, so an agent uses its colors and clickable links as it would
@@ -139,7 +139,7 @@ the sandbox. [Signing in](docs/sign-in.md) walks through both.
 | `--select` | Re-prompt for agent and mode instead of reusing your last selection |
 | `--add-dir PATH` | Mount an extra host directory into the sandbox at the same path (repeatable), read-only unless `--rw` is set. For Claude it is also passed through as `--add-dir` so the agent works with it |
 
-## Commands at a glance
+## Commands
 
 Run `cjx` with no arguments on a terminal and it opens a menu. Pick a command,
 tick its flags with space and run it with Enter. `run` asks for the agent first.
