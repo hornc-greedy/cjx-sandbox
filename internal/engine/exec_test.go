@@ -176,6 +176,14 @@ func TestNetworkSubnetsRefusesNone(t *testing.T) {
 	}
 }
 
+func TestPublishedPort(t *testing.T) {
+	enginetest.Fake(t, "port cjx-firewall-x 8080/tcp=>127.0.0.1:41929")
+	got, err := podmanEngine(t).PublishedPort(t.Context(), "cjx-firewall-x", 8080)
+	if err != nil || got != 41929 {
+		t.Errorf("PublishedPort = %d, %v", got, err)
+	}
+}
+
 func TestLogs(t *testing.T) {
 	enginetest.Fake(t, "logs --tail 50=>Accepting HTTP")
 	got := podmanEngine(t).Logs(t.Context(), "c", 50)

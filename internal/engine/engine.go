@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net"
 	"os"
 	"os/exec"
 	"runtime"
@@ -130,6 +131,21 @@ func (e *Engine) IdentityArgs() []string { return e.identity }
 // codex wraps every command it runs in a bubblewrap sandbox, which needs one.
 // Rootless Podman containers already have theirs, so they get no flags.
 func (e *Engine) UserNamespaceArgs() []string { return e.userNamespace }
+
+// PublishedPort is the host port a container's TCP port is published on.
+func (e *Engine) PublishedPort(ctx context.Context, container string, port int) (int, error) {
+	out, err := exec.CommandContext(ctx, e.bin,
+		"port", container, strconv.Itoa(port)+"/tcp").Output()
+	if err != nil {
+		return 0, fmt.Errorf("published port of %s: %w", container, err)
+	}
+	line, _, _ := strings.Cut(strings.TrimSpace(string(out)), "\n")
+	_, hostPort, err := net.SplitHostPort(line)
+	if err != nil {
+		return 0, fmt.Errorf("published port of %s: %w", container, err)
+	}
+	return strconv.Atoi(hostPort)
+}
 
 // SupportsVM reports whether cjx can start a container in a microVM here.
 func (e *Engine) SupportsVM() bool { return e.krun }
