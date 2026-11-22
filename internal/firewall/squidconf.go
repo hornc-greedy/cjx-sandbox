@@ -72,7 +72,7 @@ func squidConfig(p Policy, subnets []string, upstream string) string {
 		// A tunnel is opened only when both the CONNECT target and the TLS
 		// server name are a credential host; every other one passes untouched,
 		// with the server's own certificate and whatever protocol it carries.
-		hosts := strings.Join(secretHosts(p.Secrets), " ")
+		hosts := strings.Join(squidEntries(secretHosts(p.Secrets)), " ")
 		line("")
 		line("acl step1 at_step SslBump1")
 		line("acl credential_connect dstdomain -n %s", hosts)
@@ -82,7 +82,7 @@ func squidConfig(p Policy, subnets []string, upstream string) string {
 		line("ssl_bump bump credential_tls")
 		line("ssl_bump splice all")
 		for i, s := range p.Secrets {
-			line("acl credential_%d dstdomain -n %s", i, strings.Join(s.Hosts, " "))
+			line("acl credential_%d dstdomain -n %s", i, strings.Join(squidEntries(s.Hosts), " "))
 			// Only requests inside a TLS tunnel, so neither plain HTTP nor the
 			// CONNECT to a parent proxy ever carries the value.
 			line("request_header_access %s deny https credential_%d", s.Header, i)
@@ -122,6 +122,15 @@ func credentialLines(secrets []Secret) string {
 			s.Header, fmt.Sprintf(s.Format, s.Value), i)
 	}
 	return b.String()
+}
+
+// squidEntries writes hosts the way dstdomain and ssl::server_name take them.
+func squidEntries(hosts []string) []string {
+	entries := make([]string, 0, len(hosts))
+	for _, h := range hosts {
+		entries = append(entries, squidEntry(h))
+	}
+	return entries
 }
 
 // secretHosts is every host a credential goes to, once each.

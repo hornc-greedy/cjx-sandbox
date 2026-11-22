@@ -115,7 +115,9 @@ A mode's `[[agent.mode.credential]]` blocks become `firewall.Secret`s, each the
 definition plus the value `credential.Get` reads from the system keyring
 (`github.com/zalando/go-keyring`, service `cjx`) or from
 `~/.config/cjx/credentials/<name>`. A value that is not stored yet is asked for
-before any image builds.
+before any image builds. Each login in `~/.config/cjx/netrc` becomes one more
+`Secret` for its host, an `Authorization` header with `Basic` and the base64 of
+`login:password`, and its host joins the allowlist.
 
 With at least one secret, the session's `squid.conf` opens its port with
 `ssl-bump`. A tunnel whose CONNECT target is not a credential host is spliced

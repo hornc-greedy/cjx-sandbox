@@ -1,6 +1,9 @@
 package main
 
 import (
+	"fmt"
+	"os"
+	"slices"
 	"testing"
 
 	"github.com/hornc-greedy/cjx-sandbox/internal/config"
@@ -19,6 +22,27 @@ func TestModeCredentials(t *testing.T) {
 	got := modeCredentials(agents)
 	if len(got) != 2 || got[0].Name != "tok" || got[1].Name != "key" {
 		t.Errorf("modeCredentials = %+v", got)
+	}
+}
+
+// Every netrc login becomes a Basic authorization for its own host alone.
+func TestNetrcSecrets(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	if err := os.MkdirAll(config.Path(), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	netrc := "machine npm.example.com login me password s3cret"
+	if err := os.WriteFile(config.NetrcPath(), []byte(netrc), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	got, err := netrcSecrets()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 1 || !slices.Equal(got[0].Hosts, []string{"npm.example.com"}) ||
+		got[0].Header != "Authorization" || fmt.Sprintf(got[0].Format, got[0].Value) !=
+		"Basic bWU6czNjcmV0" {
+		t.Errorf("netrcSecrets = %+v", got)
 	}
 }
 

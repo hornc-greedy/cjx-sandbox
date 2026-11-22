@@ -493,6 +493,35 @@ func TestRunAgentHandsTheAgentAPlaceholder(t *testing.T) {
 	}
 }
 
+// A netrc login makes the firewall open TLS for its host, so the agent trusts
+// the CA, while the login itself never reaches a command line.
+func TestRunAgentSendsNetrcLogins(t *testing.T) {
+	runFixture(t)
+	netrc := "machine npm.example.com login me password s3cret"
+	if err := os.WriteFile(config.NetrcPath(), []byte(netrc), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	c := enginetest.Fake(t, "image inspect --format=>sha256:1"+
+		";logs=>Accepting SSL bumped HTTP Socket connections at conn13"+
+		";network inspect=>10.89.0.0/24"+
+		";inspect --format=>10.89.0.7")
+	if err := runAgent(t.Context(), mustEngine(t), "", runOpts{}); err != nil {
+		t.Fatal(err)
+	}
+	calls := c.All()
+	for _, call := range calls {
+		if strings.Contains(call, "s3cret") || strings.Contains(call, "bWU6czNjcmV0") {
+			t.Errorf("the login reached a command line: %s", call)
+		}
+	}
+	sandbox := calls[slices.IndexFunc(calls, func(s string) bool {
+		return strings.HasPrefix(s, "run --rm")
+	})]
+	if !strings.Contains(sandbox, "-e NODE_EXTRA_CA_CERTS=/tmp/cjx-ca.pem") {
+		t.Errorf("the agent does not trust the firewall CA: %s", sandbox)
+	}
+}
+
 // Without a terminal to ask on, a missing credential stops the run before
 // anything is built.
 func TestRunAgentStopsOnAMissingCredential(t *testing.T) {

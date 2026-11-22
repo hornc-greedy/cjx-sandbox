@@ -103,6 +103,15 @@ func runSandbox(ctx context.Context, e *engine.Engine, arg string, opts runOpts)
 	if err != nil {
 		return err
 	}
+	logins, err := netrcSecrets()
+	if err != nil {
+		return err
+	}
+	hosts := allowlistFor(agent, mode)
+	for _, l := range logins {
+		hosts = append(hosts, l.Hosts...)
+	}
+	secrets = append(secrets, logins...)
 
 	cwd, err := os.Getwd()
 	if err != nil {
@@ -130,7 +139,7 @@ func runSandbox(ctx context.Context, e *engine.Engine, arg string, opts runOpts)
 	// Squid runs under --no-firewall too. It lets every host through then, and
 	// still adds the credentials.
 	session, err := firewall.Start(ctx, e, agent, mode, firewall.Policy{
-		Hosts: allowlistFor(agent, mode), Open: opts.noFirewall, Secrets: secrets,
+		Hosts: hosts, Open: opts.noFirewall, Secrets: secrets,
 	})
 	if err != nil {
 		return err

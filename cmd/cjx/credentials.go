@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/base64"
 	"fmt"
 	"slices"
 	"strings"
@@ -105,4 +106,27 @@ func credentialsMenu(creds []config.Credential) error {
 		fmt.Printf("Removed %s\n", c.Name)
 	}
 	return nil
+}
+
+// netrcSecrets turns every login of the netrc file into an HTTP Basic
+// authorization the firewall adds on the way to its host.
+func netrcSecrets() ([]firewall.Secret, error) {
+	logins, shared, err := config.Logins()
+	if err != nil {
+		return nil, err
+	}
+	if shared {
+		ui.Warnf("warning: other users can read %s; chmod 600 it\n", config.NetrcPath())
+	}
+	secrets := make([]firewall.Secret, 0, len(logins))
+	for _, l := range logins {
+		secrets = append(secrets, firewall.Secret{
+			Credential: config.Credential{
+				Name: "netrc " + l.Host, Hosts: []string{l.Host},
+				Header: "Authorization", Format: "Basic %s",
+			},
+			Value: base64.StdEncoding.EncodeToString([]byte(l.User + ":" + l.Password)),
+		})
+	}
+	return secrets, nil
 }

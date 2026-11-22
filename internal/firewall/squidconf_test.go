@@ -64,6 +64,16 @@ func TestSquidConfig(t *testing.T) {
 			wantNot: []string{"tok", "ghp"},
 		},
 		{
+			name: "a wildcard host covers its subdomains",
+			policy: Policy{Secrets: []Secret{
+				secret("netrc", []string{"*.review.example.com"}, "Authorization", "Basic %s", "x"),
+			}},
+			want: []string{
+				"acl credential_tls ssl::server_name .review.example.com\n",
+				"acl credential_0 dstdomain -n .review.example.com\n",
+			},
+		},
+		{
 			name:     "an upstream proxy takes over name resolution",
 			policy:   Policy{},
 			upstream: "proxy.corp:3128",

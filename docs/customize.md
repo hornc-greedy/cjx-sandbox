@@ -8,6 +8,7 @@ Everything user-facing lives in `~/.config/cjx/`:
 |-- allowlist               Extra firewall hostnames beyond the agent defaults
 |-- ca/                     The firewall's CA, made the first time a mode uses a credential
 |-- credentials/            Stored credentials, where no system keyring answers
+|-- netrc                   Optional: HTTP Basic logins for hosts, for every agent
 \-- mcp-server/             Applied to agents with mcp = true
     |-- mcp.json            Optional: MCP servers (tools your agent can use)
     \-- Containerfile       Optional: extra container layer for those tools
@@ -91,6 +92,23 @@ receive the secret. Programs on Node.js trust the CA through
 `NODE_EXTRA_CA_CERTS`. curl, git, Python and Go read `SSL_CERT_FILE`,
 `CURL_CA_BUNDLE`, `GIT_SSL_CAINFO` or `REQUESTS_CA_BUNDLE`, which point at
 `/tmp/cjx-ca-bundle.pem`, the system's CAs together with the firewall's.
+
+## Sign in to hosts with a netrc file
+
+`~/.config/cjx/netrc` holds HTTP Basic logins, one host each, in the format of
+`~/.netrc`:
+
+```
+machine npm.example.com login me password s3cret
+machine git.example.com login build password other
+```
+
+For every agent and mode, Squid adds `Authorization: Basic` with the login on
+the way to its host, and the agent sees neither the user nor the password. Each
+host joins the allowlist. `machine *.example.com` sends the login to example.com
+and every host below it, so name a whole domain only where every host under it
+is yours. A password holds no spaces. cjx warns when other users can read the
+file, so give it mode 0600.
 
 ## Extend the allowlist
 
