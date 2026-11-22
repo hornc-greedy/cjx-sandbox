@@ -11,10 +11,9 @@ import (
 	"strings"
 )
 
-// CopyVolume copies one volume from one engine's store into the other's. The
-// stores are separate trees owned by different processes, so the transfer runs
-// as a tar streamed between two containers, one per engine. No second copy
-// lands on disk.
+// CopyVolume copies one volume from one engine's store into the other's. It
+// streams a tar between two containers, one per engine, so no second copy lands
+// on disk.
 func CopyVolume(ctx context.Context, from, to *Engine, volume, image string) error {
 	read := exec.CommandContext(ctx, from.bin, from.tarReadArgs(volume, image)...)
 	write := exec.CommandContext(ctx, to.bin, to.tarWriteArgs(volume, image)...)
@@ -35,8 +34,7 @@ func CopyVolume(ctx context.Context, from, to *Engine, volume, image string) err
 		_ = read.Wait()
 		return err
 	}
-	// Both children hold their own descriptors now. The reader only sees EOF once
-	// this process lets go of the write end.
+	// write only sees EOF once this process closes its copy of pw.
 	_ = pw.Close()
 	_ = pr.Close()
 
@@ -79,9 +77,9 @@ func ImportVolume(ctx context.Context, e *Engine, volume, image string, r io.Rea
 	return nil
 }
 
-// VolumeSizes reports what each volume takes on disk, keyed by name. One
-// container mounts them all and lets du walk them; the engines' own df output
-// differs too much to parse.
+// VolumeSizes reports what each volume takes on disk, keyed by name. It runs du
+// in one container, because the engines' own df output differs too much to
+// parse.
 func VolumeSizes(ctx context.Context, e *Engine, volumes []string, image string) map[string]string {
 	args := make([]string, 0, 4+2*len(volumes)+len(e.identity))
 	args = append(args, "run", "--rm")
@@ -105,8 +103,8 @@ func VolumeSizes(ctx context.Context, e *Engine, volumes []string, image string)
 	return sizes
 }
 
-// Both ends mount at /home/agent because the image owns it with the uid the
-// agent runs as; copy-up then hands tar a directory it may write to.
+// Both ends mount at /home/agent because the image owns it with the agent's
+// uid. Copy-up then hands tar a directory it may write to.
 func (e *Engine) tarReadArgs(volume, image string) []string {
 	args := make([]string, 0, 11+len(e.identity))
 	args = append(args, "run", "--rm")

@@ -18,8 +18,7 @@ import (
 )
 
 // An Engine is one container runtime cjx can drive. Its fields hold the spellings
-// that differ between runtimes, so callers assemble arguments without knowing
-// which one they are talking to.
+// that differ between runtimes.
 type Engine struct {
 	bin        string
 	installURL string
@@ -62,7 +61,7 @@ func podman() *Engine {
 		networkFlags:  []string{"--internal", "--disable-dns"},
 		noProxyInject: []string{"--http-proxy=false"},
 		identity:      []string{"--userns", "keep-id:uid=1000,gid=1000"},
-		// --format docker keeps a Containerfile's SHELL (pipefail), which OCI drops;
+		// --format docker keeps a Containerfile's SHELL (pipefail), which OCI drops.
 		// --http-proxy=false stops podman injecting its machine config into builds.
 		buildFlags:          []string{"--format", "docker", "--http-proxy=false"},
 		attachesAllNetworks: true,
@@ -73,14 +72,13 @@ func podman() *Engine {
 	}
 }
 
-// docker returns the Docker engine with the fields that do not depend on what
-// the daemon reports; newDocker fills in the rest.
+// docker returns the Docker fields that do not depend on what the daemon
+// reports. newDocker fills in the rest.
 func docker() *Engine {
 	return &Engine{
 		bin:        "docker",
 		installURL: "https://docs.docker.com/engine/install/",
-		// Docker has no --replace, no rm timeout, no build format switch and no
-		// --http-proxy; the empty slices are what those absences look like here.
+		// Docker has no --replace, rm timeout, build format switch or --http-proxy.
 		defaultNetwork: "bridge",
 		imageIDTmpl:    "{{.ID}}",
 		subnetTmpl:     "{{range .IPAM.Config}}{{.Subnet}} {{end}}",
@@ -97,9 +95,7 @@ func docker() *Engine {
 	}
 }
 
-// An Object is a kind of thing an engine keeps: the word its CLI expects in
-// `<engine> <object> exists`. Typed so a caller cannot pass a word the engine
-// would reject.
+// An Object is a kind of thing an engine keeps, spelled as its CLI expects it.
 type Object string
 
 // The object kinds cjx asks about.
@@ -129,8 +125,8 @@ func (e *Engine) SecurityArgs() []string {
 // reads and writes the bind-mounted project as that user.
 func (e *Engine) IdentityArgs() []string { return e.identity }
 
-// UserNamespaceArgs are the flags an agent needs to create a user namespace:
-// codex wraps every command it runs in a bubblewrap sandbox, which needs one.
+// UserNamespaceArgs are the flags an agent needs to create a user namespace.
+// Codex wraps every command it runs in a bubblewrap sandbox, which needs one.
 // Rootless Podman containers already have theirs, so they get no flags.
 func (e *Engine) UserNamespaceArgs() []string { return e.userNamespace }
 
@@ -188,7 +184,8 @@ func (e *Engine) SharedBindMount(hostPath, containerPath, mode string) string {
 	return e.bindMount(hostPath, containerPath, mode, "z")
 }
 
-// A runtime that does not relabel rejects the suffix, so it is left off there.
+// bindMount leaves the label off on a runtime that does not relabel, because
+// such a runtime rejects it.
 func (e *Engine) bindMount(hostPath, containerPath, mode, label string) string {
 	opts := mode
 	if e.selinuxLabel {
@@ -197,7 +194,7 @@ func (e *Engine) bindMount(hostPath, containerPath, mode, label string) string {
 	return hostPath + ":" + containerPath + ":" + opts
 }
 
-// NetworkCreateArgs creates a session network. A sealed one has no route off the
+// NetworkCreateArgs returns the arguments that create a session network. A sealed one has no route off the
 // host and as little name resolution as the runtime lets cjx take away.
 func (e *Engine) NetworkCreateArgs(name string, sealed bool) []string {
 	args := []string{"network", "create"}
@@ -221,15 +218,14 @@ func (e *Engine) NetworkSubnets(ctx context.Context, name string) ([]string, err
 	return subnets, nil
 }
 
-// NoProxyInjectArgs stop the runtime from adding proxy variables of its own; cjx
-// sets them itself, to the session's Squid.
+// NoProxyInjectArgs stop the runtime from adding proxy variables of its own.
+// cjx sets them itself, to the session's Squid.
 func (e *Engine) NoProxyInjectArgs() []string { return e.noProxyInject }
 
 // ProxyArgs name the proxy variables of the container. Set explicitly, they also
 // win over the values Docker would take from ~/.docker/config.json.
 func (e *Engine) ProxyArgs() []string {
-	// NO_PROXY stays minimal on purpose: everything beyond localhost goes
-	// through Squid.
+	// Everything beyond localhost goes through Squid.
 	return []string{"-e", "HTTP_PROXY", "-e", "HTTPS_PROXY", "-e", "NO_PROXY=localhost,127.0.0.1"}
 }
 
@@ -241,8 +237,7 @@ func ProxyEnv(url string) []string {
 }
 
 // A Build describes one image build. Every field but Context and Tag may be
-// empty; they are all strings, so a struct literal is what keeps them from being
-// swapped at the call site.
+// empty.
 type Build struct {
 	Tag           string   // name:tag the result is stored under
 	Label         string   // one "key=value" OCI label, omitted when empty
@@ -275,9 +270,8 @@ func (e *Engine) Ready(ctx context.Context) error {
 	return e.machineReady(ctx)
 }
 
-// machineReady refuses a macOS setup whose VM is stopped, so the user gets that
-// sentence instead of a raw runtime error several calls later. Listing machines
-// is a local call; the clock sync it guards needs an ssh into the VM.
+// machineReady refuses a macOS setup whose VM is stopped, which would otherwise
+// fail later with a raw runtime error. It then syncs the VM clock.
 func (e *Engine) machineReady(ctx context.Context) error {
 	if !e.machineBacked || runtime.GOOS != "darwin" {
 		return nil
@@ -287,8 +281,8 @@ func (e *Engine) machineReady(ctx context.Context) error {
 	if err != nil {
 		return nil //nolint:nilerr // a runtime without machines is not a broken one
 	}
-	// One line per machine. None at all means the runtime is not machine-backed
-	// here - a remote CONTAINER_HOST, say - and refusing to run would be wrong.
+	// No machine at all means a runtime that is not machine-backed here, such as
+	// a remote CONTAINER_HOST.
 	states := strings.Fields(string(out))
 	if len(states) > 0 && !slices.Contains(states, "true") {
 		return errors.New("no podman machine is running; start it with: podman machine start")
@@ -297,7 +291,7 @@ func (e *Engine) machineReady(ctx context.Context) error {
 	return nil
 }
 
-// Run streams the engine's output straight to the terminal; cancelling ctx kills it.
+// Run streams the engine's output to the terminal. Cancelling ctx kills it.
 func (e *Engine) Run(ctx context.Context, args ...string) error {
 	c := exec.CommandContext(ctx, e.bin, args...)
 	c.WaitDelay = 5 * time.Second
@@ -329,21 +323,19 @@ func (e *Engine) ImageLabel(ctx context.Context, image, label string) string {
 	return strings.TrimSpace(string(out))
 }
 
-// Output runs the engine and returns everything it wrote, stdout and stderr
-// merged, so a caller can both report a failure and read what came before it.
+// Output runs the engine and returns its stdout and stderr merged.
 func (e *Engine) Output(ctx context.Context, args ...string) ([]byte, error) {
 	return exec.CommandContext(ctx, e.bin, args...).CombinedOutput()
 }
 
 // Exists reports whether the named image, volume, network or container is there.
 func (e *Engine) Exists(kind Object, name string) bool {
-	// Stdout stays unset, so an engine that answers by printing the object is as
-	// quiet as one that answers by exit code alone.
+	// Stdout stays unset to discard what docker inspect prints.
 	return exec.Command(e.bin, string(kind), e.existsVerb, name).Run() == nil
 }
 
-// Remove deletes a resource if it is there. A failure warns rather than stops:
-// removal is always part of a larger cleanup that should continue.
+// Remove deletes a resource if it is there. A failure only warns, because
+// removal is always part of a larger cleanup.
 func (e *Engine) Remove(kind Object, name string) {
 	if !e.Exists(kind, name) {
 		return
@@ -395,9 +387,8 @@ func (e *Engine) detachedArgs(name string, networks, args []string) []string {
 	return append(full, args...)
 }
 
-// runNetworks and connectNetworks split a network list the way the runtime
-// wants it: Podman attaches all of them on the run line, Docker takes one there
-// and needs a network connect for each of the rest.
+// runNetworks returns the networks the run line attaches. Podman takes all of
+// them there. Docker takes one and needs a network connect for each other.
 func (e *Engine) runNetworks(networks []string) []string {
 	if e.attachesAllNetworks || len(networks) == 0 {
 		return networks
@@ -410,8 +401,7 @@ func (e *Engine) connectNetworks(networks []string) []string {
 }
 
 // Logs returns the last n lines a container wrote, stdout and stderr merged.
-// Output written before a failure is worth more than the error that reading it
-// produced, so a failure yields whatever was read.
+// On a failure it returns whatever was read.
 func (e *Engine) Logs(ctx context.Context, name string, n int) []byte {
 	out, _ := exec.CommandContext(ctx, e.bin,
 		"logs", "--tail", strconv.Itoa(n), name).CombinedOutput()
@@ -434,15 +424,13 @@ func (e *Engine) removeArgs(kind Object, name string) []string {
 	return append(args, name)
 }
 
-// Names lists the objects of one kind whose name starts with prefix. Containers
-// are listed whether or not they are running; RunningContainers asks the
-// narrower question.
+// Names lists the objects of one kind whose name starts with prefix. It lists
+// containers whether or not they are running.
 func (e *Engine) Names(kind Object, prefix string) []string {
 	return e.namesFrom(listArgs(kind), prefix)
 }
 
-// ImageSizes reports the on-disk size of every image, keyed by tag. Both engines
-// take the same template, so no output parsing is needed beyond the split.
+// ImageSizes reports the on-disk size of every image, keyed by tag.
 func (e *Engine) ImageSizes() map[string]string {
 	out, err := exec.Command(e.bin, "image", "ls",
 		"--format", "{{.Repository}}:{{.Tag}}\t{{.Size}}").Output()
@@ -478,8 +466,7 @@ func (e *Engine) namesFrom(listArgs []string, prefix string) []string {
 	return names
 }
 
-// What each kind's listing looks like on the CLI. Podman and Docker agree on
-// all four today; they live here so a future divergence has one place to go.
+// listArgs holds the listings Podman and Docker share for each kind.
 func listArgs(kind Object) []string {
 	switch kind {
 	case Image:
@@ -494,8 +481,8 @@ func listArgs(kind Object) []string {
 	return nil
 }
 
-// A suspended macOS VM drifts, and TLS inside the container then fails with a
-// certificate that is not yet valid.
+// syncMachineTime sets the macOS VM clock to the host's. A suspended VM drifts,
+// and TLS in the container then fails with a certificate that is not yet valid.
 func (e *Engine) syncMachineTime(ctx context.Context) {
 	if !e.machineBacked || runtime.GOOS != "darwin" {
 		return
@@ -545,17 +532,14 @@ const (
 )
 
 // needsHomeChown reports whether a fresh home volume would come out owned by
-// someone the agent is not. Only a runtime that carries the host uid inside can,
-// and only at a uid other than 1000. Podman's keep-id maps any host uid onto
-// 1000, so it never does.
+// someone the agent is not. Podman's keep-id maps any host uid onto 1000, so it
+// never does.
 func (e *Engine) needsHomeChown(uid, gid int) bool {
 	return e.hostUIDInContainer && (uid != agentUID || gid != agentGID)
 }
 
-// EnsureHomeVolume hands the home volume to the invoking user. It does nothing
-// for a runtime that maps the user itself, and nothing for a volume the agent
-// can already write - the chown is for a home that came out of the image owned
-// by uid 1000, whether it was created just now or by an earlier run.
+// EnsureHomeVolume hands the home volume to the invoking user. It skips a
+// runtime that maps the user itself and a volume the agent can already write.
 func (e *Engine) EnsureHomeVolume(ctx context.Context, name, image string) error {
 	return e.ensureHomeVolume(ctx, name, image, os.Getuid(), os.Getgid())
 }
@@ -575,8 +559,7 @@ func (e *Engine) ensureHomeVolume(ctx context.Context, name, image string, uid, 
 	return nil
 }
 
-// homeIsWritable asks, as the user the agent runs as, whether the volume can be
-// written at all. Everything else about it is the agent's business.
+// homeIsWritable reports whether the agent's user can write the volume.
 func (e *Engine) homeIsWritable(ctx context.Context, name, image string) bool {
 	_, err := e.Output(ctx, writableArgs(name, image, e.identity)...)
 	return err == nil
@@ -590,9 +573,9 @@ func writableArgs(volume, image string, identity []string) []string {
 		"--entrypoint", "test", image, "-w", "/home/agent")
 }
 
-// The mount both creates the volume and copies /home/agent into it, owner
-// 1000:1000 included. A separate volume create would survive a failed chown and
-// leave an empty volume EnsureHomeVolume then skips forever.
+// chownVolumeArgs lets the mount create the volume, which copies /home/agent
+// into it. A separate volume create would outlive a failed chown and leave an
+// empty volume that EnsureHomeVolume then skips.
 func chownVolumeArgs(volume, image, owner string) []string {
 	return []string{
 		"run", "--rm", "--user", "0:0",

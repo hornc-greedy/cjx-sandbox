@@ -45,8 +45,7 @@ func Detect(ctx context.Context, name string) (*Engine, error) {
 	return newDocker(ctx)
 }
 
-// Installed lists the runtimes whose CLI is on PATH, most preferred first. When
-// nothing names an engine, Detect drives the head of this list.
+// Installed lists the runtimes whose CLI is on PATH, most preferred first.
 func Installed() []string {
 	found := make([]string, 0, 2)
 	for _, name := range []string{Podman, Docker} {
@@ -57,8 +56,8 @@ func Installed() []string {
 	return found
 }
 
-// newDocker reads the daemon's own report of how it isolates containers, which
-// decides both the uid mapping and whether mounts need SELinux labels.
+// newDocker sets the uid mapping and SELinux labels from the daemon's report of
+// how it isolates containers.
 func newDocker(ctx context.Context) (*Engine, error) {
 	e := docker()
 	if _, err := exec.LookPath(e.bin); err != nil {
@@ -84,9 +83,9 @@ func newDocker(ctx context.Context) (*Engine, error) {
 	return e, nil
 }
 
-// Membership of the docker group is root without a password prompt: -v /:/host
-// reads and writes anything on the machine. cjx cannot take that away, only
-// name it.
+// warnRootfulDocker names a risk cjx cannot take away. Membership of the docker
+// group is root without a password prompt, as -v /:/host reads and writes
+// anything on the machine.
 func warnRootfulDocker() {
 	if os.Getuid() == 0 {
 		return
@@ -103,8 +102,8 @@ type securityOptions struct {
 	selinux     bool
 }
 
-// One "name=..." entry per line, some with further comma-separated attributes
-// (name=seccomp,profile=builtin) that carry no isolation of their own.
+// parseSecurityOptions reads one "name=..." entry per line and ignores the
+// attributes after a comma, as in name=seccomp,profile=builtin.
 func parseSecurityOptions(out []byte) securityOptions {
 	var s securityOptions
 	for _, line := range strings.Split(string(out), "\n") {
@@ -131,8 +130,7 @@ func Other(name string) (string, error) {
 	return "", unknownEngine(name)
 }
 
-// IsInstalled reports whether an engine's CLI is on PATH. Cheap enough to ask
-// before a probe whose failure would name a remedy the user does not want.
+// IsInstalled reports whether an engine's CLI is on PATH.
 func IsInstalled(name string) bool {
 	_, err := exec.LookPath(name)
 	return err == nil

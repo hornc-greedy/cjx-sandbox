@@ -1,7 +1,6 @@
 // Package enginetest runs a fake container engine so tests can check what cjx
-// asks a runtime to do without a runtime being installed. It follows the
-// pattern os/exec uses for its own tests: the test binary re-executes itself as
-// the command under test.
+// asks a runtime to do without a runtime being installed. Like the os/exec
+// tests, the test binary re-executes itself as the command under test.
 package enginetest
 
 import (
@@ -31,14 +30,14 @@ func Main(m *testing.M) {
 // command in the code under test lands in reply.
 //
 // A script is "prefix=>output" rules separated by ";". The first rule whose
-// prefix matches the arguments wins: its output is printed with "|" as the line
-// separator, or, if it is empty, the fake exits non-zero. Arguments matching no
-// rule succeed silently. A rule that never matches fails the test. The arrow is
-// two characters because a single "=" occurs inside engine arguments.
+// prefix matches the arguments wins. Its output is printed with "|" as the line
+// separator. An empty output makes the fake exit non-zero. Arguments matching
+// no rule succeed silently. A rule that never matches fails the test. The arrow
+// is two characters because a single "=" occurs inside engine arguments.
 //
 // A prefix may start with "podman " or "docker ", and then only that engine
-// answers it - "docker volume exists=>" says the volume is missing over there
-// while podman still reports it.
+// answers it. "docker volume exists=>" says the volume is missing in Docker
+// while Podman still reports it.
 func Fake(t *testing.T, script string) *Calls {
 	t.Helper()
 	exe, err := os.Executable()
@@ -53,8 +52,7 @@ func Fake(t *testing.T, script string) *Calls {
 	}
 	c := &Calls{path: filepath.Join(dir, "calls")}
 	t.Setenv("PATH", dir)
-	// The fake is a whole test binary; a transfer starts two at once, so keep
-	// each one to a single thread.
+	// A transfer starts two fakes at once, each a whole test binary.
 	t.Setenv("GOMAXPROCS", "1")
 	t.Setenv(scriptEnv, script)
 	t.Setenv(logEnv, c.path)
@@ -84,8 +82,8 @@ func (c *Calls) Got(prefix string) bool {
 	return false
 }
 
-// A rule nothing matched is a test asserting on something that stopped
-// happening; cli/cli fails its command stubs the same way.
+// checkAllMatched fails the test for a rule nothing matched, since the test
+// then asserts on something that no longer happens.
 func (c *Calls) checkAllMatched(t *testing.T, script string) {
 	t.Helper()
 	for _, rule := range strings.Split(script, ";") {
@@ -100,8 +98,7 @@ func (c *Calls) checkAllMatched(t *testing.T, script string) {
 	}
 }
 
-// scoped splits an engine name off a rule prefix: "docker volume exists" answers
-// for docker alone, "volume exists" for whichever engine asks.
+// scoped splits an engine name off a rule prefix.
 func scoped(prefix string) (bin, rest string) {
 	name, rest, ok := strings.Cut(prefix, " ")
 	if ok && (name == "podman" || name == "docker") {
@@ -111,13 +108,11 @@ func scoped(prefix string) (bin, rest string) {
 }
 
 func reply(script string) int {
-	// A real command reads what is piped into it; a fake that does not would
-	// hand the writing end a broken pipe. With no pipe this returns at once.
+	// Drain stdin so a writer piping into the fake gets no broken pipe.
 	_, _ = io.Copy(io.Discard, os.Stdin)
 
 	args := strings.Join(os.Args[1:], " ")
 	if log := os.Getenv(logEnv); log != "" {
-		// The path is the t.TempDir that Fake handed us.
 		//nolint:gosec // not attacker-controlled
 		f, err := os.OpenFile(log, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
 		if err == nil {
