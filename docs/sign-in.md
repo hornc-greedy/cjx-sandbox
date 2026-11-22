@@ -39,6 +39,11 @@ curl -s http://127.0.0.1:11434/api/tags | jq '{providers:{ollama:{baseUrl:"http:
 
 Run it again after you pull another model.
 
+**codex** in the mode *Local models* uses its own Ollama provider and needs no
+sign-in. Its `/model` knows only OpenAI's models, so set `model` in
+`~/.codex/config.toml` inside the sandbox to a name `ollama list` shows. Ollama's
+docs advise a context of at least 64k tokens for codex.
+
 **codex** signs in with a device code, since its browser callback cannot reach
 into the sandbox either. Turn on device code login once in your ChatGPT security
 settings, then start codex with `cjx run codex`, pick *Sign in with Device Code*,

@@ -506,8 +506,12 @@ func TestLoadAgentsHasCodex(t *testing.T) {
 	if codex == nil {
 		t.Fatal("embedded default missing the codex agent")
 	}
-	if len(codex.Modes) != 1 || codex.Modes[0].Name != "Subscription" {
-		t.Fatalf("codex has %d mode(s), want one Subscription", len(codex.Modes))
+	if len(codex.Modes) != 2 || codex.Modes[0].Name != "Subscription" {
+		t.Fatalf("codex has %d mode(s), want Subscription first", len(codex.Modes))
+	}
+	if local := codex.Modes[1]; local.Name != "Local" ||
+		!slices.Equal(local.Args, []string{"-c", "model_provider=ollama"}) {
+		t.Errorf("codex Local mode = %+v", local)
 	}
 	// codex runs its commands in bubblewrap, which Docker denies the namespace for.
 	if !codex.NeedsUserns {
