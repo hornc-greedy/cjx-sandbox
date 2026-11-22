@@ -16,11 +16,10 @@ import (
 )
 
 // ErrAborted is returned when the user leaves a prompt without answering it.
-// Callers decide whether that ends the command or only the menu they were in.
 var ErrAborted = huh.ErrUserAborted
 
-// Spin marks the wait while fn runs and returns fn's error. Without a terminal
-// it only runs fn: the frames would land in whatever the output is piped into.
+// Spin shows a spinner while fn runs and returns fn's error. Without a terminal
+// it only runs fn.
 func Spin(title string, fn func() error) error {
 	if !Interactive() {
 		return fn()
@@ -63,8 +62,8 @@ func ConfirmNote(title, note string) (bool, error) {
 	return ok, err
 }
 
-// An Option is one entry of a multi-select: what the user reads and what the
-// caller gets back for it.
+// An Option is one entry of a multi-select. The user reads Label and the
+// caller gets back Value.
 type Option struct {
 	Label string
 	Value string
@@ -83,11 +82,9 @@ func PickMany(title, body string, options []Option) ([]string, error) {
 	return picked, err
 }
 
-// PickAtOrEnd is a list of things to do rather than a list to choose from. Space
-// answers the line under the cursor and the caller is told which one, so it can
-// act and open the list again with the cursor where it was; Enter is the other
-// answer - "I am done with this list". Both keys submit the form, so nothing is
-// rewritten on the way in: quietForm only reads which one arrived.
+// PickAtOrEnd shows labels as a list of actions with the cursor on at. It
+// returns the index under the cursor and true when Space picked it to act on.
+// It returns false when Enter ended the list.
 func PickAtOrEnd(title, body string, labels []string, at int) (int, bool, error) {
 	if !Interactive() {
 		return 0, false, errNoTerminal
@@ -110,9 +107,8 @@ func PickAtOrEnd(title, body string, labels []string, at int) (int, bool, error)
 	return idx, q.act, nil
 }
 
-// answeredWithSpace reports what a key means for a list of things to do: space
-// acts on the line, Enter ends the list. ok is false for every other key, so a
-// keystroke that is neither leaves the answer as it was.
+// answeredWithSpace reports whether msg is Space rather than Enter. ok is false
+// for any other message.
 func answeredWithSpace(msg tea.Msg) (space, ok bool) {
 	k, isKey := msg.(tea.KeyMsg)
 	if !isKey {
@@ -140,8 +136,8 @@ func Pick(title string, labels []string) (int, error) {
 	return idx, err
 }
 
-// Ask reads one line. validate may be nil; it runs on every keystroke and its
-// error is shown under the field until the input satisfies it.
+// Ask reads one line. validate may be nil. It runs on every keystroke and its
+// error shows under the field.
 func Ask(title, placeholder string, validate func(string) error) (string, error) {
 	var value string
 	input := huh.NewInput().Title(title).Placeholder(placeholder).Value(&value)
@@ -152,8 +148,7 @@ func Ask(title, placeholder string, validate func(string) error) (string, error)
 	return value, err
 }
 
-// AskSecret is Ask for a value nobody looking at the screen should read: the
-// input shows as dots.
+// AskSecret is Ask with the input shown as dots.
 func AskSecret(title, description string, validate func(string) error) (string, error) {
 	var value string
 	input := huh.NewInput().Title(title).Description(description).
@@ -186,9 +181,8 @@ func PickDir(title, start string) (string, error) {
 	return dir, err
 }
 
-// pickerKeys relabels what the browser already does. huh puts Enter on both Open
-// and Submit, so the legend reads "enter open • enter submit"; with directories
-// selectable, Enter selects and only the arrow descends.
+// pickerKeys relabels the file picker keys. huh puts Enter on both Open and
+// Submit. With directories selectable, Enter selects and only the arrow opens.
 func pickerKeys() *huh.KeyMap {
 	km := huh.NewDefaultKeyMap()
 	km.FilePicker.Open = key.NewBinding(key.WithKeys("l", "right", "enter"),
@@ -200,8 +194,8 @@ func pickerKeys() *huh.KeyMap {
 	return km
 }
 
-// AskDir reads a path instead of browsing for one; Tab takes the completion the
-// field offers. An empty answer means no more directories.
+// AskDir reads a path with Tab completion. An empty answer means no more
+// directories.
 func AskDir(title string) (string, error) {
 	var path string
 	in := huh.NewInput().Title(title).
@@ -212,8 +206,8 @@ func AskDir(title string) (string, error) {
 	return path, err
 }
 
-// dirKeys is askKeys with completion on Tab, which is what a shell binds. Tab is
-// free here: a one-field form has no next field to move to.
+// dirKeys is askKeys with completion on Tab. Tab is free because a one-field
+// form has no next field.
 func dirKeys() *huh.KeyMap {
 	km := askKeys()
 	km.Input.AcceptSuggestion = key.NewBinding(
@@ -221,7 +215,6 @@ func dirKeys() *huh.KeyMap {
 	return km
 }
 
-// existingDir accepts an empty answer, which the caller reads as "no more".
 func existingDir(path string) error {
 	if path == "" {
 		return nil
@@ -236,7 +229,6 @@ func existingDir(path string) error {
 	return nil
 }
 
-// dirsCompleting lists the directories that could continue what has been typed.
 func dirsCompleting(typed string) []string {
 	dir, frag := filepath.Split(typed)
 	if dir == "" {
@@ -260,8 +252,7 @@ func Note(title, body string) error {
 	return runForm(huh.NewNote().Title(title).Description(body).Next(true).NextLabel("Back"))
 }
 
-// IgnoreUserAbort turns leaving a prompt into a clean return; a menu the user
-// walks out of is not a failure.
+// IgnoreUserAbort returns nil for ErrAborted and err otherwise.
 func IgnoreUserAbort(err error) error {
 	if errors.Is(err, ErrAborted) {
 		return nil
@@ -269,16 +260,14 @@ func IgnoreUserAbort(err error) error {
 	return err
 }
 
-// Interactive reports whether cjx can put a form on this terminal. huh reads
-// keystrokes from stdin and paints on stdout; redirect either and the form waits
-// for keys nobody can see it asking for.
+// Interactive reports whether stdin and stdout are both a terminal, which a
+// huh form needs.
 func Interactive() bool {
 	return term.IsTerminal(os.Stdin.Fd()) && term.IsTerminal(os.Stdout.Fd())
 }
 
-// askKeys gives a text prompt the way back the menus have on ←; there the arrow
-// belongs to the cursor, so it falls to Esc. A one-field input has only its
-// submit slot to render help in, so that entry names both.
+// askKeys makes Esc leave a text prompt, since the arrows move the cursor. A
+// one-field input renders help only for submit, so that entry names both keys.
 func askKeys() *huh.KeyMap {
 	km := huh.NewDefaultKeyMap()
 	km.Quit = key.NewBinding(key.WithKeys("esc", "ctrl+c"))
@@ -287,10 +276,8 @@ func askKeys() *huh.KeyMap {
 	return km
 }
 
-// menuKeys makes the left arrow leave a list prompt, the way its Quit entry
-// does. Both keys ride on the filter slot: huh renders help only for bindings
-// the field itself uses, and in a one-field form every other slot is switched
-// off, so one entry has to name them both.
+// menuKeys makes the left arrow leave a list prompt. A one-field form renders
+// help only for the filter binding, so that entry names both keys.
 func menuKeys() *huh.KeyMap {
 	km := huh.NewDefaultKeyMap()
 	km.Quit = key.NewBinding(key.WithKeys("left", "ctrl+c"))
@@ -301,9 +288,8 @@ func menuKeys() *huh.KeyMap {
 	return km
 }
 
-// listKeys is menuKeys for a list of things to do: space answers a line as well
-// as Enter, and the filter is off, because a space typed into a filter would
-// otherwise read as an answer.
+// listKeys is menuKeys for a list of actions. Space submits like Enter, so the
+// filter is off.
 func listKeys() *huh.KeyMap {
 	km := menuKeys()
 	km.Select.Filter = key.NewBinding(key.WithKeys("left"), key.WithHelp("←", "back"))
@@ -326,9 +312,8 @@ func runFormWith(km *huh.KeyMap, fields ...huh.Field) error {
 	return runQuietly(huh.NewForm(huh.NewGroup(fields...)).WithKeyMap(km))
 }
 
-// runQuietly runs a form and leaves nothing behind. An answered prompt is not
-// worth the lines it occupies, and a run that asks for an agent and then a mode
-// would otherwise stack both on the screen.
+// runQuietly runs a form and clears it afterwards, so prompts in a row do not
+// stack on the screen.
 func runQuietly(form *huh.Form) error {
 	if _, err := tea.NewProgram(&quietForm{form: form}).Run(); err != nil {
 		return err
@@ -339,9 +324,9 @@ func runQuietly(form *huh.Form) error {
 	return nil
 }
 
-// quietForm is the form with an empty last frame: bubbletea paints the view once
-// more on the way out, and painting nothing is what clears the prompt. act
-// records whether space rather than Enter finished it, which PickAtOrEnd reads.
+// quietForm renders nothing once the form is done. bubbletea draws the view
+// once more on exit, and an empty view clears the prompt. act records whether
+// Space rather than Enter finished the form.
 type quietForm struct {
 	form *huh.Form
 	act  bool
