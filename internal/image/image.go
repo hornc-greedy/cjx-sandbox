@@ -77,7 +77,7 @@ func buildEmbedded(
 		Extra:         extraArgs,
 	})
 	if err := e.Run(ctx, args...); err != nil {
-		return err
+		return fmt.Errorf("build %s: %w", tag, err)
 	}
 	fmt.Printf("Built image %s\n", tag)
 	return nil
@@ -108,7 +108,7 @@ func BuildAgent(ctx context.Context, e *engine.Engine, a config.Agent, extraArgs
 		Tag: AgentTag(a), Label: label, Containerfile: cf, Context: tmp, Extra: extraArgs,
 	})
 	if err := e.Run(ctx, args...); err != nil {
-		return err
+		return fmt.Errorf("build %s: %w", AgentTag(a), err)
 	}
 	fmt.Printf("Built image %s\n", AgentTag(a))
 	return nil
@@ -302,7 +302,10 @@ func stackUser(
 	ctx context.Context, e *engine.Engine, a config.Agent, dir, hash string, extraArgs ...string,
 ) error {
 	if dir == "" {
-		return e.Run(ctx, "tag", AgentTag(a), UserTag(a))
+		if err := e.Run(ctx, "tag", AgentTag(a), UserTag(a)); err != nil {
+			return fmt.Errorf("tag %s: %w", UserTag(a), err)
+		}
+		return nil
 	}
 	tmp, err := os.MkdirTemp("", "cjx-build-user-*")
 	if err != nil {
@@ -331,7 +334,10 @@ func stackUser(
 		Context:       tmp,
 		Extra:         extraArgs,
 	})
-	return e.Run(ctx, args...)
+	if err := e.Run(ctx, args...); err != nil {
+		return fmt.Errorf("build %s: %w", UserTag(a), err)
+	}
+	return nil
 }
 
 // wrapUserContainerfile prepends FROM <agent-image> and drops any FROM the user wrote.
