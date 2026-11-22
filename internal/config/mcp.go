@@ -34,7 +34,7 @@ func MCPServers() (map[string]MCPServer, error) {
 	servers := make(map[string]MCPServer, len(raw))
 	for name, entry := range raw {
 		var s MCPServer
-		// A server cjx cannot read still counts; it just has nothing to show.
+		// A server cjx cannot read still counts, with nothing to show.
 		_ = json.Unmarshal(entry, &s)
 		servers[name] = s
 	}
@@ -42,8 +42,7 @@ func MCPServers() (map[string]MCPServer, error) {
 }
 
 // SetMCPServer writes one server, replacing an entry of that name. Keys cjx
-// does not model are dropped from that server, the rest of the document is
-// carried over untouched.
+// does not model are dropped from that entry.
 func SetMCPServer(name string, s MCPServer) error {
 	doc, servers, err := readMCPDoc()
 	if err != nil {
@@ -57,7 +56,7 @@ func SetMCPServer(name string, s MCPServer) error {
 	return writeMCPDoc(doc, servers)
 }
 
-// RemoveMCPServer deletes one server and leaves the rest of the document alone.
+// RemoveMCPServer deletes one server.
 func RemoveMCPServer(name string) error {
 	doc, servers, err := readMCPDoc()
 	if err != nil {
@@ -67,7 +66,8 @@ func RemoveMCPServer(name string) error {
 	return writeMCPDoc(doc, servers)
 }
 
-// Both levels stay raw JSON so editing never drops keys cjx does not model.
+// readMCPDoc keeps both levels as raw JSON so editing never drops keys cjx
+// does not model.
 func readMCPDoc() (doc, servers map[string]json.RawMessage, err error) {
 	doc = map[string]json.RawMessage{}
 	servers = map[string]json.RawMessage{}

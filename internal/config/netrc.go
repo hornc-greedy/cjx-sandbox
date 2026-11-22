@@ -41,10 +41,10 @@ func Logins() (logins []Login, shared bool, err error) {
 	return logins, info.Mode().Perm()&0o077 != 0, nil
 }
 
-// parseNetrc reads machine, login and password tokens. A default entry would
-// send a login to every host, so it is refused like any other keyword. Errors
-// name a stray word by its position, since a password with a space in it
-// shifts its second half into a keyword's place.
+// parseNetrc reads machine, login and password tokens. It refuses a default
+// entry, which would send a login to every host. Errors name a stray word by
+// its position, since a password with a space puts its second half in a
+// keyword's place.
 func parseNetrc(text string) ([]Login, error) {
 	var logins []Login
 	tokens := strings.Fields(text)

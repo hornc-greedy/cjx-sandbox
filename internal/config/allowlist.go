@@ -10,8 +10,8 @@ import (
 	"strings"
 )
 
-// SeedAllowlist writes the user allowlist with a header explaining the wildcard
-// rules, unless it exists; Squid rejects a list that names the same domain twice.
+// SeedAllowlist writes the user allowlist with a header that explains the
+// wildcard rules, unless the file exists.
 func SeedAllowlist() error {
 	path := AllowlistPath()
 	if _, err := os.Stat(path); err == nil {
@@ -35,8 +35,7 @@ func SeedAllowlist() error {
 	return nil
 }
 
-// AllowlistHosts returns the entries of the user's allowlist, without the
-// comments and blank lines the file is seeded with.
+// AllowlistHosts returns the entries of the user's allowlist.
 func AllowlistHosts() ([]string, error) {
 	lines, err := allowlistLines()
 	if err != nil {
@@ -92,8 +91,8 @@ func ValidateAllowlistHost(host string, existing []string) error {
 	if strings.HasPrefix(host, "#") {
 		return fmt.Errorf("%q: not a hostname", host)
 	}
-	// "*." collapses to a bare "." and "*.com" to ".com": Squid would allow far
-	// more than the entry looks like it does.
+	// Squid reads "*." as "." and "*.com" as ".com", which allow far more than
+	// the entry seems to.
 	labels := strings.Split(strings.TrimPrefix(host, "*."), ".")
 	if len(labels) < 2 || slices.Contains(labels, "") {
 		return fmt.Errorf("%q: needs at least a domain and a suffix", host)
@@ -110,7 +109,7 @@ func ValidateAllowlistHost(host string, existing []string) error {
 }
 
 // covers reports whether entry already allows host. A "*.d" entry allows d and
-// everything below it; a plain entry allows only itself.
+// everything below it.
 func covers(entry, host string) bool {
 	host = strings.TrimPrefix(host, "*.")
 	if entry == host {

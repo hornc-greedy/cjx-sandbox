@@ -27,8 +27,8 @@ func readSelection() Selection {
 	return s
 }
 
-// writeSelection is silent about failures: a run must not break because the
-// cache dir is unwritable.
+// writeSelection ignores failures because an unwritable cache dir must not
+// break a run.
 func writeSelection(s Selection) {
 	data, err := json.Marshal(s)
 	if err != nil {
@@ -40,8 +40,8 @@ func writeSelection(s Selection) {
 	_ = os.WriteFile(selectionPath(), data, 0o600)
 }
 
-// LoadSelection reports ok false when nothing is saved or the file is unreadable;
-// a damaged file is not an error, the caller simply prompts again.
+// LoadSelection returns the saved selection. ok is false when nothing is saved
+// or the file is damaged.
 func LoadSelection() (Selection, bool) {
 	s := readSelection()
 	if s.Agent == "" || s.Mode == "" {
@@ -58,7 +58,7 @@ func SaveSelection(a Agent, m Mode) {
 }
 
 // SaveEngine records the runtime to use when neither a flag nor CJX_ENGINE names
-// one, so a switch made in the menu holds for the next run too.
+// one.
 func SaveEngine(name string) {
 	s := readSelection()
 	s.Engine = name
@@ -81,8 +81,8 @@ func SaveModel(a Agent, m Mode, model string) {
 // SavedModel is that model, "" when none was ever chosen.
 func SavedModel(a Agent, m Mode) string { return readSelection().Models[a.Name+"/"+m.Name] }
 
-// FindSelection resolves s against the current agents. ok is false once the agent
-// or mode has been dropped from the agent list.
+// FindSelection resolves s against the current agents. ok is false when the
+// agent or mode no longer exists.
 func FindSelection(agents []Agent, s Selection) (Agent, Mode, bool) {
 	for _, a := range agents {
 		if a.Name != s.Agent {

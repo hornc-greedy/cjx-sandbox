@@ -116,8 +116,7 @@ func Resolve(a Agent, m Mode) Settings {
 	return r
 }
 
-// VolumeName returns the per-mode home volume. The slug is never empty;
-// validateAgents rejects an agent without one.
+// VolumeName returns the per-mode home volume.
 func VolumeName(a Agent, m Mode) string {
 	return VolumePrefix + "-" + Resolve(a, m).Volume
 }
@@ -147,7 +146,6 @@ var headerRE = regexp.MustCompile("^[!#$%&'*+.^_`|~0-9A-Za-z-]+$")
 var hostRE = regexp.MustCompile(
 	`^(\*\.)?[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?(\.[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?)*$`)
 
-// validateMode rejects settings of one mode that the sandbox could not apply.
 func validateMode(m Mode) error {
 	if err := validateCredentials(m.Credentials); err != nil {
 		return err
@@ -172,8 +170,6 @@ func validateMode(m Mode) error {
 	return nil
 }
 
-// validateCredentials rejects a block the firewall could not turn into a
-// header for the right hosts.
 func validateCredentials(credentials []Credential) error {
 	seen := map[string]bool{}
 	for _, c := range credentials {
@@ -277,7 +273,6 @@ func validateAgents(agents []Agent) error {
 	return nil
 }
 
-// validateLocalPorts rejects a port no server can listen on, or one named twice.
 func validateLocalPorts(ports []int) error {
 	seen := map[int]bool{}
 	for _, p := range ports {
@@ -331,8 +326,8 @@ func decodeAgents(path string, data []byte) ([]Agent, error) {
 	if err != nil {
 		return nil, fmt.Errorf("parse %s: %w", path, err)
 	}
-	// A key cjx does not know is a typo: the setting it was meant to be silently
-	// does not apply, and for allow_hosts that means a firewall that blocks.
+	// An unknown key is a typo whose setting would silently not apply. For
+	// allow_hosts that means a firewall that blocks.
 	if unknown := md.Undecoded(); len(unknown) > 0 {
 		keys := make([]string, 0, len(unknown))
 		for _, k := range unknown {
@@ -359,9 +354,8 @@ func agentKeys(data []byte) ([][]string, error) {
 	return keys, nil
 }
 
-// mergeAgents appends a new agent whole. A built-in agent only takes modes, each
-// under a name of its own, so a copy of a built-in mode cannot hold back a release.
-// keys holds what each local block sets.
+// mergeAgents appends a new agent whole. A built-in agent only takes modes with
+// names of their own, so a copy of a built-in mode cannot hold back a release.
 func mergeAgents(builtin, local []Agent, keys [][]string) ([]Agent, error) {
 	agents := slices.Clone(builtin)
 	for n, l := range local {

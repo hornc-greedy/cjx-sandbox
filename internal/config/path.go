@@ -13,8 +13,7 @@ func Path(parts ...string) string {
 	return filepath.Join(append([]string{home, ".config", "cjx"}, parts...)...)
 }
 
-// CacheDir returns ~/.cache/cjx, where cjx keeps what it can rebuild: firewall
-// session dirs, lock files and the remembered selection.
+// CacheDir returns ~/.cache/cjx, where cjx keeps what it can rebuild.
 func CacheDir() string {
 	cache, _ := os.UserCacheDir()
 	return filepath.Join(cache, "cjx")
