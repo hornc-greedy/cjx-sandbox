@@ -23,6 +23,18 @@ subscriptions from OpenAI (ChatGPT), Anthropic (Claude) and GitHub Copilot
 through. Another provider needs its hosts in the
 [allowlist](customize.md#extend-the-allowlist).
 
+**pi.dev** in the mode *Local models* needs no sign-in, but pi does not find the
+models by itself. It reads them from `~/.pi/agent/models.json`, which stays in the
+home volume. Open a shell with `cjx run pi.dev --shell` and write the file from
+the models your Ollama has:
+
+```bash
+curl -s http://127.0.0.1:11434/api/tags | jq '{providers:{ollama:{baseUrl:"http://127.0.0.1:11434/v1",api:"openai-completions",apiKey:"ollama",models:[.models[]|{id:.name}]}}}' > ~/.pi/agent/models.json
+```
+
+Run it again after you pull another model. The address is 127.0.0.1, not
+localhost, which may resolve to ::1 in the sandbox, where nothing listens.
+
 **codex** signs in with a device code, since its browser callback cannot reach
 into the sandbox either. Turn on device code login once in your ChatGPT security
 settings, then start codex with `cjx run codex`, pick *Sign in with Device Code*,

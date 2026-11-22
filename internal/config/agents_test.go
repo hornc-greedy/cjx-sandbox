@@ -446,6 +446,26 @@ func TestLoadAgentsHasOpenCodeKeyModes(t *testing.T) {
 	}
 }
 
+// pi.dev reaches the model servers on the user's machine in its Local mode.
+func TestLoadAgentsHasPiLocalMode(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	agents, err := LoadAgents()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, a := range agents {
+		for _, m := range a.Modes {
+			if a.Name == "pi.dev" && m.Name == "Local" {
+				if !slices.Equal(m.LocalPorts, []int{11434, 1234}) {
+					t.Errorf("pi.dev Local mode reaches %v", m.LocalPorts)
+				}
+				return
+			}
+		}
+	}
+	t.Error("pi.dev has no Local mode")
+}
+
 // The codex block only helps if the shipped default still parses: an unknown key
 // or a name podman rejects would surface on a run, not here.
 func TestLoadAgentsHasCodex(t *testing.T) {

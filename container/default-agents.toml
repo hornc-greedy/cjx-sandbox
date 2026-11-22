@@ -55,6 +55,13 @@ allow_hosts = [
   display = "Subscription (pi /login)"
   volume = "pi-subscription"
 
+  # Ollama and LM Studio on the user's machine, listed in ~/.pi/agent/models.json.
+  [[agent.mode]]
+  name = "Local"
+  display = "Local models"
+  volume = "pi-local"
+  local_ports = [11434, 1234]
+
 [[agent]]
 name = "codex"
 display = "OpenAI Codex"
