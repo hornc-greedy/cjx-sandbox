@@ -130,12 +130,11 @@ func TestListArgs(t *testing.T) {
 func TestSpellings(t *testing.T) {
 	e := New()
 	cases := map[string]string{
-		"Name":           e.Name(),
 		"DefaultNetwork": e.DefaultNetwork(),
 		"PullNewer":      e.PullNewer(),
 	}
 	want := map[string]string{
-		"Name": "podman", "DefaultNetwork": "podman", "PullNewer": "--pull=newer",
+		"DefaultNetwork": "podman", "PullNewer": "--pull=newer",
 	}
 	for k, got := range cases {
 		if got != want[k] {

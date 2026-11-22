@@ -37,13 +37,12 @@ type Session struct {
 	lock         *flock.Flock
 }
 
-// A sessionKey tags a cjx instance with engine, agent, mode and pid. Every name
-// of the session derives from it. It has the engine because both engines share
-// the cache directory on the host.
+// A sessionKey tags a cjx instance with agent, mode and pid. Every name of the
+// session derives from it.
 type sessionKey string
 
-func newSessionKey(e *engine.Engine, a config.Agent, m config.Mode, pid int) sessionKey {
-	return sessionKey(fmt.Sprintf("%s-%s-%s-%d", e.Name(), a.Name, m.Name, pid))
+func newSessionKey(a config.Agent, m config.Mode, pid int) sessionKey {
+	return sessionKey(fmt.Sprintf("%s-%s-%d", a.Name, m.Name, pid))
 }
 
 // The names of a session's containers and network start with these.
@@ -62,8 +61,8 @@ func (k sessionKey) dir() string {
 }
 
 // AgentContainerName names the agent container so status can count it.
-func AgentContainerName(e *engine.Engine, a config.Agent, m config.Mode, pid int) string {
-	return newSessionKey(e, a, m, pid).agentContainer()
+func AgentContainerName(a config.Agent, m config.Mode, pid int) string {
+	return newSessionKey(a, m, pid).agentContainer()
 }
 
 // Start provisions the Squid container for one run and the way the agent
@@ -80,7 +79,7 @@ func start(
 	ctx context.Context, e *engine.Engine, a config.Agent, m config.Mode, p Policy,
 	viaMachine bool,
 ) (*Session, error) {
-	key := newSessionKey(e, a, m, os.Getpid())
+	key := newSessionKey(a, m, os.Getpid())
 	pruneDeadSessions(e)
 
 	s := &Session{
@@ -240,9 +239,7 @@ func pruneDeadSessions(e *engine.Engine) {
 		return
 	}
 	for _, ent := range entries {
-		// This engine cannot remove another engine's containers. Dropping their
-		// directory would lose the only record of them.
-		if !ent.IsDir() || !strings.HasPrefix(ent.Name(), e.Name()+"-") {
+		if !ent.IsDir() {
 			continue
 		}
 		key := sessionKey(ent.Name())

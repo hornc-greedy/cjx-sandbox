@@ -193,7 +193,7 @@ func TestStartOnLoopbackViaMachine(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 	c := enginetest.Fake(t, "run -d=>ok"+
 		";logs=>Accepting HTTP Socket connections at conn13"+
-		";port cjx-firewall-podman-opencode-Local-"+strconv.Itoa(os.Getpid())+
+		";port cjx-firewall-opencode-Local-"+strconv.Itoa(os.Getpid())+
 		" 11434/tcp=>127.0.0.1:40001"+
 		";port=>127.0.0.1:41929")
 	a, m := config.Agent{Name: "opencode"}, config.Mode{Name: "Local"}

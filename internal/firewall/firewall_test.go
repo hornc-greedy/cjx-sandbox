@@ -110,41 +110,29 @@ func TestWriteSessionAllowlist(t *testing.T) {
 	})
 }
 
-// The session state lives on the host, where both engines see it, while the
-// containers it names live in one store. Without the engine in the key, a run
-// under one engine would drop the other's state and orphan its containers.
-func TestSessionNamesCarryTheEngine(t *testing.T) {
-	e := engine.New()
+// Every name of a session carries agent, mode and pid, so two sessions never
+// share a container, network or state directory.
+func TestSessionNamesCarryTheSession(t *testing.T) {
 	a := config.Agent{Name: "claude"}
 	m := config.Mode{Name: "subscription"}
-	key := newSessionKey(e, a, m, 42)
+	key := newSessionKey(a, m, 42)
 	for _, got := range []string{key.container(), key.agentContainer(), key.network(), key.dir()} {
-		if !strings.Contains(got, "podman-claude-subscription-42") {
-			t.Errorf("%q does not carry engine, agent, mode and pid", got)
+		if !strings.Contains(got, "claude-subscription-42") {
+			t.Errorf("%q does not carry agent, mode and pid", got)
 		}
 	}
 }
 
-// A directory belonging to the other engine must survive: this engine cannot
-// remove the containers it names, and deleting it would lose the only record of
-// them.
-func TestPruneDeadSessionsSkipsTheOtherEngine(t *testing.T) {
+// A session whose owner died leaves its directory behind, and the next start
+// reclaims it.
+func TestPruneDeadSessionsReclaimsAStaleSession(t *testing.T) {
 	t.Setenv("XDG_CACHE_HOME", t.TempDir())
-	root := filepath.Join(config.CacheDir(), "firewall")
-	foreign := filepath.Join(root, "docker-claude-subscription-42")
-	if err := os.MkdirAll(foreign, 0o755); err != nil {
+	stale := filepath.Join(config.CacheDir(), "firewall", "claude-subscription-43")
+	if err := os.MkdirAll(stale, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	mine := filepath.Join(root, "podman-claude-subscription-43")
-	if err := os.MkdirAll(mine, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	e := engine.New()
-	pruneDeadSessions(e)
-	if _, err := os.Stat(foreign); err != nil {
-		t.Errorf("the other engine's session was reclaimed: %v", err)
-	}
-	if _, err := os.Stat(mine); err == nil {
-		t.Error("this engine's own stale session was left behind")
+	pruneDeadSessions(engine.New())
+	if _, err := os.Stat(stale); err == nil {
+		t.Error("a stale session was left behind")
 	}
 }

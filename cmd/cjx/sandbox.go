@@ -148,7 +148,7 @@ func buildRunArgs(e *engine.Engine, r sandboxRun) []string {
 	limits := config.Resolve(a, m)
 	args := []string{
 		"run", "--rm", "-it",
-		"--name", firewall.AgentContainerName(e, a, m, os.Getpid()),
+		"--name", firewall.AgentContainerName(a, m, os.Getpid()),
 		"--cpus=" + strconv.Itoa(limits.CPUs),
 		"--memory=" + limits.Memory,
 		"--pids-limit=" + strconv.Itoa(limits.PIDs),

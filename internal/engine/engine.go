@@ -40,9 +40,6 @@ const (
 	Container Object = "container"
 )
 
-// Name reports which runtime cjx is driving.
-func (e *Engine) Name() string { return bin }
-
 // DefaultNetwork is the network with a route off the host.
 func (e *Engine) DefaultNetwork() string { return "podman" }
 
