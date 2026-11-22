@@ -11,7 +11,7 @@ import (
 func TestVolumeSizes(t *testing.T) {
 	c := enginetest.Fake(t, "run --rm=>11G\t/vols/cjx-home-claude-subscription"+
 		"|74M\t/vols/cjx-home-codex-subscription")
-	sizes := VolumeSizes(t.Context(), podman(),
+	sizes := VolumeSizes(t.Context(), New(),
 		[]string{"cjx-home-claude-subscription", "cjx-home-codex-subscription"}, "img")
 
 	if sizes["cjx-home-claude-subscription"] != "11G" {

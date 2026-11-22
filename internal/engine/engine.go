@@ -17,56 +17,17 @@ import (
 	"github.com/hornc-greedy/cjx-sandbox/internal/ui"
 )
 
-// An Engine is one container runtime cjx can drive. Its fields hold the spellings
-// that differ between runtimes.
-type Engine struct {
-	bin        string
-	installURL string
+// An Engine drives Podman, the runtime cjx builds and runs on.
+type Engine struct{}
 
-	defaultNetwork string   // the outbound network the firewall also joins
-	imageIDTmpl    string   // --format template naming an image's content id
-	subnetTmpl     string   // network inspect --format template listing its subnets
-	noNewPrivs     string   // --security-opt value that blocks setuid escalation
-	pullNewer      string   // build flag asking for a fresher base image
-	existsVerb     string   // subcommand that answers "is this here?" by exit code
-	killDelay      []string // rm flags capping how long a container may take to die
-	replaceFlag    []string // run flag that takes over a name already in use
-	networkFlags   []string // network create flags that seal the session network
-	noProxyInject  []string // run flags that stop the runtime adding proxy variables
-	identity       []string // run flags that map the host user onto the container user
-	userNamespace  []string // run flags that let the container create a user namespace
-	buildFlags     []string
+// New returns the engine.
+func New() *Engine { return &Engine{} }
 
-	machineBacked bool // runs containers in a VM whose clock can drift
-	selinuxLabel  bool // relabels bind mounts, so they need a :z/:Z suffix
-}
+// bin is the Podman CLI, which the tests replace on PATH with a fake.
+const bin = "podman"
 
-// New returns Podman, the runtime cjx drives.
-func New() *Engine { return podman() }
-
-func podman() *Engine {
-	return &Engine{
-		bin:            "podman",
-		installURL:     "https://podman.io",
-		defaultNetwork: "podman",
-		imageIDTmpl:    "{{.Id}}",
-		subnetTmpl:     "{{range .Subnets}}{{.Subnet}} {{end}}",
-		noNewPrivs:     "no-new-privileges",
-		pullNewer:      "--pull=newer",
-		existsVerb:     "exists",
-		killDelay:      []string{"-t", "1"},
-		replaceFlag:    []string{"--replace"},
-		// --disable-dns so the agent cannot resolve its way past the proxy.
-		networkFlags:  []string{"--internal", "--disable-dns"},
-		noProxyInject: []string{"--http-proxy=false"},
-		identity:      []string{"--userns", "keep-id:uid=1000,gid=1000"},
-		// --format docker keeps a Containerfile's SHELL (pipefail), which OCI drops.
-		// --http-proxy=false stops podman injecting its machine config into builds.
-		buildFlags:    []string{"--format", "docker", "--http-proxy=false"},
-		machineBacked: true,
-		selinuxLabel:  true,
-	}
-}
+// identity maps whatever host user runs cjx onto the container user 1000.
+var identity = []string{"--userns", "keep-id:uid=1000,gid=1000"}
 
 // An Object is a kind of thing an engine keeps, spelled as its CLI expects it.
 type Object string
@@ -80,32 +41,32 @@ const (
 )
 
 // Name reports which runtime cjx is driving.
-func (e *Engine) Name() string { return e.bin }
+func (e *Engine) Name() string { return bin }
 
 // DefaultNetwork is the network with a route off the host.
-func (e *Engine) DefaultNetwork() string { return e.defaultNetwork }
+func (e *Engine) DefaultNetwork() string { return "podman" }
 
 // PullNewer is the build flag that asks for a fresher base image.
-func (e *Engine) PullNewer() string { return e.pullNewer }
+func (e *Engine) PullNewer() string { return "--pull=newer" }
 
 // SecurityArgs are the flags that hold the sandbox shut. They apply to every
 // container cjx starts, the firewall included.
 func (e *Engine) SecurityArgs() []string {
-	return []string{"--cap-drop=ALL", "--security-opt=" + e.noNewPrivs, "--read-only"}
+	return []string{"--cap-drop=ALL", "--security-opt=no-new-privileges", "--read-only"}
 }
 
 // IdentityArgs map the invoking host user onto the container user, so the agent
 // reads and writes the bind-mounted project as that user.
-func (e *Engine) IdentityArgs() []string { return e.identity }
+func (e *Engine) IdentityArgs() []string { return identity }
 
 // UserNamespaceArgs are the flags an agent needs to create a user namespace.
 // Codex wraps every command it runs in a bubblewrap sandbox, which needs one.
 // Rootless Podman containers already have theirs, so they get no flags.
-func (e *Engine) UserNamespaceArgs() []string { return e.userNamespace }
+func (e *Engine) UserNamespaceArgs() []string { return nil }
 
 // PublishedPort is the host port a container's TCP port is published on.
 func (e *Engine) PublishedPort(ctx context.Context, container string, port int) (int, error) {
-	out, err := exec.CommandContext(ctx, e.bin,
+	out, err := exec.CommandContext(ctx, bin,
 		"port", container, strconv.Itoa(port)+"/tcp").Output()
 	if err != nil {
 		return 0, fmt.Errorf("published port of %s: %w", container, err)
@@ -141,23 +102,13 @@ func (e *Engine) VMArgs(cpus int, ownNetwork bool) []string {
 // BindMount returns the -v value for a host path only this container uses. mode
 // is "ro" or "rw".
 func (e *Engine) BindMount(hostPath, containerPath, mode string) string {
-	return e.bindMount(hostPath, containerPath, mode, "Z")
+	return hostPath + ":" + containerPath + ":" + mode + ",Z"
 }
 
 // SharedBindMount is BindMount for a path more than one container may relabel.
 // A private label would take it away from whichever container mounted it first.
 func (e *Engine) SharedBindMount(hostPath, containerPath, mode string) string {
-	return e.bindMount(hostPath, containerPath, mode, "z")
-}
-
-// bindMount leaves the label off on a runtime that does not relabel, because
-// such a runtime rejects it.
-func (e *Engine) bindMount(hostPath, containerPath, mode, label string) string {
-	opts := mode
-	if e.selinuxLabel {
-		opts += "," + label
-	}
-	return hostPath + ":" + containerPath + ":" + opts
+	return hostPath + ":" + containerPath + ":" + mode + ",z"
 }
 
 // NetworkCreateArgs returns the arguments that create a session network. A sealed one has no route off the
@@ -165,15 +116,16 @@ func (e *Engine) bindMount(hostPath, containerPath, mode, label string) string {
 func (e *Engine) NetworkCreateArgs(name string, sealed bool) []string {
 	args := []string{"network", "create"}
 	if sealed {
-		args = append(args, e.networkFlags...)
+		// --disable-dns so the agent cannot resolve its way past the proxy.
+		args = append(args, "--internal", "--disable-dns")
 	}
 	return append(args, name)
 }
 
 // NetworkSubnets lists the subnets of a network in CIDR form.
 func (e *Engine) NetworkSubnets(ctx context.Context, name string) ([]string, error) {
-	out, err := exec.CommandContext(ctx, e.bin,
-		"network", "inspect", "--format", e.subnetTmpl, name).Output()
+	out, err := exec.CommandContext(ctx, bin,
+		"network", "inspect", "--format", "{{range .Subnets}}{{.Subnet}} {{end}}", name).Output()
 	if err != nil {
 		return nil, fmt.Errorf("inspect network %s: %w", name, err)
 	}
@@ -186,7 +138,7 @@ func (e *Engine) NetworkSubnets(ctx context.Context, name string) ([]string, err
 
 // NoProxyInjectArgs stop the runtime from adding proxy variables of its own.
 // cjx sets them itself, to the session's Squid.
-func (e *Engine) NoProxyInjectArgs() []string { return e.noProxyInject }
+func (e *Engine) NoProxyInjectArgs() []string { return []string{"--http-proxy=false"} }
 
 // ProxyArgs name the proxy variables of the container.
 func (e *Engine) ProxyArgs() []string {
@@ -215,7 +167,9 @@ type Build struct {
 func (e *Engine) BuildArgs(b Build) []string {
 	args := make([]string, 0, 12+len(b.Extra))
 	args = append(args, "build")
-	args = append(args, e.buildFlags...)
+	// --format docker keeps a Containerfile's SHELL (pipefail), which OCI drops.
+	// --http-proxy=false stops podman injecting its machine config into builds.
+	args = append(args, "--format", "docker", "--http-proxy=false")
 	if b.Label != "" {
 		args = append(args, "--label", b.Label)
 	}
@@ -229,8 +183,8 @@ func (e *Engine) BuildArgs(b Build) []string {
 
 // Ready reports whether cjx can drive the engine right now.
 func (e *Engine) Ready(ctx context.Context) error {
-	if _, err := exec.LookPath(e.bin); err != nil {
-		return fmt.Errorf("%s not found in PATH; install from %s", e.bin, e.installURL)
+	if _, err := exec.LookPath(bin); err != nil {
+		return fmt.Errorf("%s not found in PATH; install from https://podman.io", bin)
 	}
 	return e.machineReady(ctx)
 }
@@ -238,11 +192,11 @@ func (e *Engine) Ready(ctx context.Context) error {
 // machineReady refuses a macOS setup whose VM is stopped, which would otherwise
 // fail later with a raw runtime error. It then syncs the VM clock.
 func (e *Engine) machineReady(ctx context.Context) error {
-	if !e.machineBacked || runtime.GOOS != "darwin" {
+	if runtime.GOOS != "darwin" {
 		return nil
 	}
 	out, err := exec.CommandContext(ctx,
-		e.bin, "machine", "list", "--format", "{{.Running}}").Output()
+		bin, "machine", "list", "--format", "{{.Running}}").Output()
 	if err != nil {
 		return nil //nolint:nilerr // a runtime without machines is not a broken one
 	}
@@ -258,7 +212,7 @@ func (e *Engine) machineReady(ctx context.Context) error {
 
 // Run streams the engine's output to the terminal. Cancelling ctx kills it.
 func (e *Engine) Run(ctx context.Context, args ...string) error {
-	c := exec.CommandContext(ctx, e.bin, args...)
+	c := exec.CommandContext(ctx, bin, args...)
 	c.WaitDelay = 5 * time.Second
 	c.Stdout = os.Stdout
 	c.Stderr = os.Stderr
@@ -269,7 +223,7 @@ func (e *Engine) Run(ctx context.Context, args ...string) error {
 // exits. env adds KEY=value pairs to the engine's environment. WaitDelay bounds
 // how long an unresponsive container keeps cjx alive after ctx is cancelled.
 func (e *Engine) RunInteractive(ctx context.Context, env []string, args ...string) error {
-	c := exec.CommandContext(ctx, e.bin, args...)
+	c := exec.CommandContext(ctx, bin, args...)
 	c.Env = append(os.Environ(), env...)
 	c.WaitDelay = 5 * time.Second
 	c.Stdin = os.Stdin
@@ -280,7 +234,7 @@ func (e *Engine) RunInteractive(ctx context.Context, env []string, args ...strin
 
 // ImageLabel returns one OCI label of an image, "" if either is missing.
 func (e *Engine) ImageLabel(ctx context.Context, image, label string) string {
-	out, err := exec.CommandContext(ctx, e.bin, "image", "inspect",
+	out, err := exec.CommandContext(ctx, bin, "image", "inspect",
 		"--format", "{{index .Config.Labels "+strconv.Quote(label)+"}}", image).Output()
 	if err != nil {
 		return ""
@@ -290,12 +244,12 @@ func (e *Engine) ImageLabel(ctx context.Context, image, label string) string {
 
 // Output runs the engine and returns its stdout and stderr merged.
 func (e *Engine) Output(ctx context.Context, args ...string) ([]byte, error) {
-	return exec.CommandContext(ctx, e.bin, args...).CombinedOutput()
+	return exec.CommandContext(ctx, bin, args...).CombinedOutput()
 }
 
 // Exists reports whether the named image, volume, network or container is there.
 func (e *Engine) Exists(kind Object, name string) bool {
-	return exec.Command(e.bin, string(kind), e.existsVerb, name).Run() == nil
+	return exec.Command(bin, string(kind), "exists", name).Run() == nil
 }
 
 // Remove deletes a resource if it is there. A failure only warns, because
@@ -304,7 +258,7 @@ func (e *Engine) Remove(kind Object, name string) {
 	if !e.Exists(kind, name) {
 		return
 	}
-	out, err := exec.Command(e.bin, e.removeArgs(kind, name)...).CombinedOutput()
+	out, err := exec.Command(bin, e.removeArgs(kind, name)...).CombinedOutput()
 	if err != nil {
 		ui.Warnf("warning: remove %s %s: %v\n%s", kind, name, err, out)
 	}
@@ -323,7 +277,7 @@ func (e *Engine) RunDetached(
 		key, _, _ := strings.Cut(kv, "=")
 		env = append(env, "-e", key)
 	}
-	c := exec.CommandContext(ctx, e.bin, e.detachedArgs(name, networks, append(env, args...))...)
+	c := exec.CommandContext(ctx, bin, e.detachedArgs(name, networks, append(env, args...))...)
 	c.Env = append(os.Environ(), secrets...)
 	c.Stderr = os.Stderr
 	if err := c.Run(); err != nil {
@@ -335,7 +289,7 @@ func (e *Engine) RunDetached(
 func (e *Engine) detachedArgs(name string, networks, args []string) []string {
 	full := make([]string, 0, 6+2*len(networks)+len(args))
 	full = append(full, "run", "-d")
-	full = append(full, e.replaceFlag...)
+	full = append(full, "--replace")
 	full = append(full, "--name", name)
 	for _, n := range networks {
 		full = append(full, "--network", n)
@@ -346,14 +300,14 @@ func (e *Engine) detachedArgs(name string, networks, args []string) []string {
 // Logs returns the last n lines a container wrote, stdout and stderr merged.
 // On a failure it returns whatever was read.
 func (e *Engine) Logs(ctx context.Context, name string, n int) []byte {
-	out, _ := exec.CommandContext(ctx, e.bin,
+	out, _ := exec.CommandContext(ctx, bin,
 		"logs", "--tail", strconv.Itoa(n), name).CombinedOutput()
 	return out
 }
 
 // IsRunning reports whether a container of that name is up right now.
 func (e *Engine) IsRunning(name string) bool {
-	out, err := exec.Command(e.bin, "ps", "-q",
+	out, err := exec.Command(bin, "ps", "-q",
 		"--filter", "name="+name, "--filter", "status=running").Output()
 	return err == nil && strings.TrimSpace(string(out)) != ""
 }
@@ -362,7 +316,7 @@ func (e *Engine) removeArgs(kind Object, name string) []string {
 	args := []string{string(kind), "rm"}
 	if kind == Container {
 		args = append(args, "-f")
-		args = append(args, e.killDelay...)
+		args = append(args, "-t", "1")
 	}
 	return append(args, name)
 }
@@ -375,7 +329,7 @@ func (e *Engine) Names(kind Object, prefix string) []string {
 
 // ImageSizes reports the on-disk size of every image, keyed by tag.
 func (e *Engine) ImageSizes() map[string]string {
-	out, err := exec.Command(e.bin, "image", "ls",
+	out, err := exec.Command(bin, "image", "ls",
 		"--format", "{{.Repository}}:{{.Tag}}\t{{.Size}}").Output()
 	if err != nil {
 		return nil
@@ -396,7 +350,7 @@ func (e *Engine) RunningContainers(prefix string) []string {
 }
 
 func (e *Engine) namesFrom(listArgs []string, prefix string) []string {
-	out, err := exec.Command(e.bin, listArgs...).Output()
+	out, err := exec.Command(bin, listArgs...).Output()
 	if err != nil {
 		return nil
 	}
@@ -427,13 +381,13 @@ func listArgs(kind Object) []string {
 // syncMachineTime sets the macOS VM clock to the host's. A suspended VM drifts,
 // and TLS in the container then fails with a certificate that is not yet valid.
 func (e *Engine) syncMachineTime(ctx context.Context) {
-	if !e.machineBacked || runtime.GOOS != "darwin" {
+	if runtime.GOOS != "darwin" {
 		return
 	}
 	timed, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
 	epoch := strconv.FormatInt(time.Now().Unix(), 10)
-	cmd := exec.CommandContext(timed, e.bin, "machine", "ssh", "sudo", "date", "-s", "@"+epoch)
+	cmd := exec.CommandContext(timed, bin, "machine", "ssh", "sudo", "date", "-s", "@"+epoch)
 	out, err := cmd.CombinedOutput()
 	if err != nil {
 		ui.Warnf("warning: could not sync podman machine clock: %v\n%s", err, out)
@@ -442,8 +396,8 @@ func (e *Engine) syncMachineTime(ctx context.Context) {
 
 // ImageDigest returns the content-addressable id of an image.
 func (e *Engine) ImageDigest(ctx context.Context, name string) (string, error) {
-	out, err := exec.CommandContext(ctx, e.bin, "image", "inspect",
-		"--format", e.imageIDTmpl, name).Output()
+	out, err := exec.CommandContext(ctx, bin, "image", "inspect",
+		"--format", "{{.Id}}", name).Output()
 	if err != nil {
 		return "", fmt.Errorf("inspect %s: %w", name, err)
 	}
@@ -457,7 +411,7 @@ func (e *Engine) ImageDigest(ctx context.Context, name string) (string, error) {
 // InspectIP returns the container's IPv4 on the given network.
 func (e *Engine) InspectIP(ctx context.Context, container, network string) (string, error) {
 	tmpl := "{{(index .NetworkSettings.Networks " + strconv.Quote(network) + ").IPAddress}}"
-	out, err := exec.CommandContext(ctx, e.bin, "inspect", "--format", tmpl, container).Output()
+	out, err := exec.CommandContext(ctx, bin, "inspect", "--format", tmpl, container).Output()
 	if err != nil {
 		return "", fmt.Errorf("inspect the IP of %s on %s: %w", container, network, err)
 	}

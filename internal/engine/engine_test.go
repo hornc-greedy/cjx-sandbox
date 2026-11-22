@@ -9,7 +9,7 @@ import (
 )
 
 func TestBuildArgs(t *testing.T) {
-	e := podman()
+	e := New()
 
 	t.Run("containerfile is always explicit", func(t *testing.T) {
 		// Podman finds Containerfile on its own, but naming it keeps the
@@ -44,7 +44,7 @@ func TestBuildArgs(t *testing.T) {
 }
 
 func TestSecurityArgs(t *testing.T) {
-	got := podman().SecurityArgs()
+	got := New().SecurityArgs()
 	for _, want := range []string{"--cap-drop=ALL", "--read-only"} {
 		if !slices.Contains(got, want) {
 			t.Errorf("%q missing from %v", want, got)
@@ -58,14 +58,14 @@ func TestSecurityArgs(t *testing.T) {
 }
 
 func TestNetworkCreateArgs(t *testing.T) {
-	got := podman().NetworkCreateArgs("cjx-net-x", true)
+	got := New().NetworkCreateArgs("cjx-net-x", true)
 	if !slices.Contains(got, "--internal") {
 		t.Errorf("the session network must have no route out: %v", got)
 	}
 	if got[len(got)-1] != "cjx-net-x" {
 		t.Errorf("name is not the final argument: %v", got)
 	}
-	if got := podman().NetworkCreateArgs("cjx-net-x", false); slices.Contains(got, "--internal") {
+	if got := New().NetworkCreateArgs("cjx-net-x", false); slices.Contains(got, "--internal") {
 		t.Errorf("an unsealed network has no route out: %v", got)
 	}
 }
@@ -73,7 +73,7 @@ func TestNetworkCreateArgs(t *testing.T) {
 // A bind mount is host:container:options, in that order; a shared one must not
 // carry the private label that would lock the other container out.
 func TestBindMount(t *testing.T) {
-	e := podman()
+	e := New()
 	if got := e.BindMount("/host", "/workspace", "ro"); got != "/host:/workspace:ro,Z" {
 		t.Errorf("got %q", got)
 	}
@@ -85,7 +85,7 @@ func TestBindMount(t *testing.T) {
 // The firewall joins two networks and replaces a leftover container of its own
 // name; both have to survive into the argument list.
 func TestRunDetachedArgs(t *testing.T) {
-	e := podman()
+	e := New()
 	got := e.detachedArgs("cjx-firewall-x", []string{"podman", "cjx-net-x"},
 		[]string{"--memory=256m", "localhost/cjx-firewall:latest"})
 	want := []string{
@@ -101,7 +101,7 @@ func TestRunDetachedArgs(t *testing.T) {
 // A container that ignores SIGTERM must not hold up teardown; an image or a
 // network has nothing to stop, so the flag would be rejected there.
 func TestRemoveArgsCapTheKillDelay(t *testing.T) {
-	e := podman()
+	e := New()
 	if got := e.removeArgs("container", "c"); !slices.Contains(got, "-t") {
 		t.Errorf("container removal without a kill delay: %v", got)
 	}
@@ -128,7 +128,7 @@ func TestListArgs(t *testing.T) {
 // The accessors are the one place each runtime difference is spelled; a wrong
 // one is a wrong command line.
 func TestSpellings(t *testing.T) {
-	e := podman()
+	e := New()
 	cases := map[string]string{
 		"Name":           e.Name(),
 		"DefaultNetwork": e.DefaultNetwork(),
@@ -154,7 +154,7 @@ func TestSpellings(t *testing.T) {
 func TestImageSizes(t *testing.T) {
 	enginetest.Fake(t, "image ls=>localhost/cjx-base:latest\t1.21GB"+
 		"|localhost/cjx-user-claude:latest\t2.3GB")
-	sizes := podman().ImageSizes()
+	sizes := New().ImageSizes()
 
 	if sizes["localhost/cjx-base:latest"] != "1.21GB" {
 		t.Errorf("base image = %q, want 1.21GB: %v", sizes["localhost/cjx-base:latest"], sizes)

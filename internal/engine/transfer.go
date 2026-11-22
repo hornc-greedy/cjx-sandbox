@@ -13,12 +13,12 @@ import (
 // ExportVolume writes a volume's home directory into w as a gzipped tar.
 func ExportVolume(ctx context.Context, e *Engine, volume, image string, w io.Writer) error {
 	gz := gzip.NewWriter(w)
-	cmd := exec.CommandContext(ctx, e.bin, e.tarReadArgs(volume, image)...)
+	cmd := exec.CommandContext(ctx, bin, e.tarReadArgs(volume, image)...)
 	cmd.Stdout = gz
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
 	if err := cmd.Run(); err != nil {
-		return fmt.Errorf("read %s from %s: %w\n%s", volume, e.bin, err, stderr.String())
+		return fmt.Errorf("read %s from %s: %w\n%s", volume, bin, err, stderr.String())
 	}
 	return gz.Close()
 }
@@ -29,12 +29,12 @@ func ImportVolume(ctx context.Context, e *Engine, volume, image string, r io.Rea
 	if err != nil {
 		return err
 	}
-	cmd := exec.CommandContext(ctx, e.bin, e.tarWriteArgs(volume, image)...)
+	cmd := exec.CommandContext(ctx, bin, e.tarWriteArgs(volume, image)...)
 	cmd.Stdin = gz
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
 	if err := cmd.Run(); err != nil {
-		return fmt.Errorf("write %s to %s: %w\n%s", volume, e.bin, err, stderr.String())
+		return fmt.Errorf("write %s to %s: %w\n%s", volume, bin, err, stderr.String())
 	}
 	return nil
 }
@@ -43,9 +43,9 @@ func ImportVolume(ctx context.Context, e *Engine, volume, image string, r io.Rea
 // in one container, because the engines' own df output differs too much to
 // parse.
 func VolumeSizes(ctx context.Context, e *Engine, volumes []string, image string) map[string]string {
-	args := make([]string, 0, 4+2*len(volumes)+len(e.identity))
+	args := make([]string, 0, 4+2*len(volumes)+len(identity))
 	args = append(args, "run", "--rm")
-	args = append(args, e.identity...)
+	args = append(args, identity...)
 	for _, v := range volumes {
 		args = append(args, "-v", v+":/vols/"+v+":ro")
 	}
@@ -68,17 +68,17 @@ func VolumeSizes(ctx context.Context, e *Engine, volumes []string, image string)
 // Both ends mount at /home/agent because the image owns it with the agent's
 // uid. Copy-up then hands tar a directory it may write to.
 func (e *Engine) tarReadArgs(volume, image string) []string {
-	args := make([]string, 0, 11+len(e.identity))
+	args := make([]string, 0, 11+len(identity))
 	args = append(args, "run", "--rm")
-	args = append(args, e.identity...)
+	args = append(args, identity...)
 	return append(args, "-v", volume+":/home/agent:ro",
 		"--entrypoint", "tar", image, "-C", "/home/agent", "-cf", "-", ".")
 }
 
 func (e *Engine) tarWriteArgs(volume, image string) []string {
-	args := make([]string, 0, 12+len(e.identity))
+	args := make([]string, 0, 12+len(identity))
 	args = append(args, "run", "--rm", "-i")
-	args = append(args, e.identity...)
+	args = append(args, identity...)
 	return append(args, "-v", volume+":/home/agent",
 		"--entrypoint", "tar", image, "-C", "/home/agent", "-xf", "-")
 }
