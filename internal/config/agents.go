@@ -1,6 +1,7 @@
 package config
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -86,34 +87,12 @@ type Settings struct {
 // Resolve folds mode over agent over the built-in defaults. Volume stays ""
 // when neither the mode nor the agent names one.
 func Resolve(a Agent, m Mode) Settings {
-	r := Settings{
-		Volume: m.Volume,
-		CPUs:   m.CPUs,
-		Memory: m.Memory,
-		PIDs:   m.PIDs,
+	return Settings{
+		Volume: cmp.Or(m.Volume, a.Volume),
+		CPUs:   cmp.Or(m.CPUs, a.CPUs, defaultCPUs),
+		Memory: cmp.Or(m.Memory, a.Memory, defaultMemory),
+		PIDs:   cmp.Or(m.PIDs, a.PIDs, defaultPIDs),
 	}
-	if r.Volume == "" {
-		r.Volume = a.Volume
-	}
-	if r.CPUs == 0 {
-		r.CPUs = a.CPUs
-	}
-	if r.CPUs == 0 {
-		r.CPUs = defaultCPUs
-	}
-	if r.Memory == "" {
-		r.Memory = a.Memory
-	}
-	if r.Memory == "" {
-		r.Memory = defaultMemory
-	}
-	if r.PIDs == 0 {
-		r.PIDs = a.PIDs
-	}
-	if r.PIDs == 0 {
-		r.PIDs = defaultPIDs
-	}
-	return r
 }
 
 // VolumeName returns the per-mode home volume.
