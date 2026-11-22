@@ -6,47 +6,9 @@ import (
 	"context"
 	"fmt"
 	"io"
-	"os"
 	"os/exec"
 	"strings"
 )
-
-// CopyVolume copies one volume from one engine's store into the other's. It
-// streams a tar between two containers, one per engine, so no second copy lands
-// on disk.
-func CopyVolume(ctx context.Context, from, to *Engine, volume, image string) error {
-	read := exec.CommandContext(ctx, from.bin, from.tarReadArgs(volume, image)...)
-	write := exec.CommandContext(ctx, to.bin, to.tarWriteArgs(volume, image)...)
-
-	pr, pw, err := os.Pipe()
-	if err != nil {
-		return err
-	}
-	read.Stdout, write.Stdin = pw, pr
-	var readErr, writeErr bytes.Buffer
-	read.Stderr, write.Stderr = &readErr, &writeErr
-
-	if err := read.Start(); err != nil {
-		return err
-	}
-	if err := write.Start(); err != nil {
-		_ = read.Process.Kill()
-		_ = read.Wait()
-		return err
-	}
-	// write only sees EOF once this process closes its copy of pw.
-	_ = pw.Close()
-	_ = pr.Close()
-
-	rErr, wErr := read.Wait(), write.Wait()
-	if rErr != nil {
-		return fmt.Errorf("read %s from %s: %w\n%s", volume, from.bin, rErr, readErr.String())
-	}
-	if wErr != nil {
-		return fmt.Errorf("write %s to %s: %w\n%s", volume, to.bin, wErr, writeErr.String())
-	}
-	return nil
-}
 
 // ExportVolume writes a volume's home directory into w as a gzipped tar.
 func ExportVolume(ctx context.Context, e *Engine, volume, image string, w io.Writer) error {

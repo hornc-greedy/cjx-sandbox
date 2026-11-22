@@ -119,17 +119,6 @@ func parseSecurityOptions(out []byte) securityOptions {
 	return s
 }
 
-// Other names the engine that is not name, and rejects a name cjx cannot drive.
-func Other(name string) (string, error) {
-	switch name {
-	case Podman:
-		return Docker, nil
-	case Docker:
-		return Podman, nil
-	}
-	return "", unknownEngine(name)
-}
-
 // IsInstalled reports whether an engine's CLI is on PATH.
 func IsInstalled(name string) bool {
 	_, err := exec.LookPath(name)

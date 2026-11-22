@@ -134,9 +134,6 @@ func runSandbox(ctx context.Context, e *engine.Engine, arg string, opts runOpts)
 		return err
 	}
 
-	if err := carryHomeOver(ctx, e, agent, mode); err != nil {
-		return err
-	}
 	// Otherwise Docker creates the volume owned by the image's uid, not the
 	// agent's.
 	if err := e.EnsureHomeVolume(ctx, config.VolumeName(agent, mode), image.Base); err != nil {
@@ -173,42 +170,6 @@ func runSandbox(ctx context.Context, e *engine.Engine, arg string, opts runOpts)
 	}
 	args := buildRunArgs(e, run)
 	return e.RunInteractive(ctx, engine.ProxyEnv(session.ProxyURL()), args...)
-}
-
-// carryHomeOver copies the home volume of m from the other engine when e has
-// none, so a switch of engines keeps the agent login.
-func carryHomeOver(ctx context.Context, e *engine.Engine, a config.Agent, m config.Mode) error {
-	volume := config.VolumeName(a, m)
-	if e.Exists(engine.Volume, volume) {
-		return nil
-	}
-	src := otherEngineWith(ctx, e, volume)
-	if src == nil {
-		return nil
-	}
-	if err := image.EnsureBase(ctx, src); err != nil {
-		return fmt.Errorf("%s: %w", src.Name(), err)
-	}
-	if err := e.EnsureHomeVolume(ctx, volume, image.Base); err != nil {
-		return err
-	}
-	return ui.Spin("Copying "+volume+" over from "+src.Name(), func() error {
-		return engine.CopyVolume(ctx, src, e, volume, image.Base)
-	})
-}
-
-// otherEngineWith returns the other engine if it is installed, ready and has
-// volume, or nil.
-func otherEngineWith(ctx context.Context, e *engine.Engine, volume string) *engine.Engine {
-	name, err := engine.Other(e.Name())
-	if err != nil || !engine.IsInstalled(name) {
-		return nil
-	}
-	src, err := engine.Detect(ctx, name)
-	if err != nil || src.Ready(ctx) != nil || !src.Exists(engine.Volume, volume) {
-		return nil
-	}
-	return src
 }
 
 func confirmNoFirewall() error {

@@ -52,8 +52,6 @@ func Fake(t *testing.T, script string) *Calls {
 	}
 	c := &Calls{path: filepath.Join(dir, "calls")}
 	t.Setenv("PATH", dir)
-	// A transfer starts two fakes at once, each a whole test binary.
-	t.Setenv("GOMAXPROCS", "1")
 	t.Setenv(scriptEnv, script)
 	t.Setenv(logEnv, c.path)
 	t.Cleanup(func() { c.checkAllMatched(t, script) })

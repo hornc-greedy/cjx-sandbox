@@ -7,38 +7,6 @@ import (
 	"github.com/hornc-greedy/cjx-sandbox/internal/engine/enginetest"
 )
 
-// The transfer is a tar streamed between two containers; nothing lands on disk
-// in between.
-func TestCopyVolume(t *testing.T) {
-	c := enginetest.Fake(t, "run --rm=>ok")
-	from, to := podman(), podman()
-	if err := CopyVolume(t.Context(), from, to, "cjx-home-x", "img"); err != nil {
-		t.Fatal(err)
-	}
-	calls := c.All()
-	if len(calls) != 2 {
-		t.Fatalf("want a read and a write container, got %v", calls)
-	}
-	var read, write string
-	for _, call := range calls {
-		if strings.Contains(call, "-cf") {
-			read = call
-		}
-		if strings.Contains(call, "-xf") {
-			write = call
-		}
-	}
-	if read == "" || write == "" {
-		t.Fatalf("no reading and writing pair: %v", calls)
-	}
-	if !strings.Contains(read, "cjx-home-x:/home/agent:ro") {
-		t.Errorf("the source is not read-only: %s", read)
-	}
-	if !strings.Contains(write, "-i ") {
-		t.Errorf("the target cannot read the stream: %s", write)
-	}
-}
-
 // The sizes are read out of one du run over every volume at once.
 func TestVolumeSizes(t *testing.T) {
 	c := enginetest.Fake(t, "run --rm=>11G\t/vols/cjx-home-claude-subscription"+

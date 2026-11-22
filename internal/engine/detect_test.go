@@ -194,20 +194,6 @@ func TestChownVolumeArgs(t *testing.T) {
 	}
 }
 
-func TestOther(t *testing.T) {
-	for in, want := range map[string]string{Podman: Docker, Docker: Podman} {
-		got, err := Other(in)
-		if err != nil || got != want {
-			t.Errorf("Other(%q) = %q, %v; want %q, nil", in, got, err, want)
-		}
-	}
-	for _, bad := range []string{"", "containerd", "Podman", "docker "} {
-		if _, err := Other(bad); err == nil {
-			t.Errorf("Other(%q) accepted an engine cjx cannot drive", bad)
-		}
-	}
-}
-
 // Both ends have to mount at /home/agent: that is the only path the image owns
 // with the uid the agent runs as, so the runtime's copy-up hands the extracting
 // tar a directory it may write to. The source must be read-only.

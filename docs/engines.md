@@ -26,10 +26,6 @@ engine they are run with, and each of them names that engine in its output.
 remembers it: the next run uses that engine too, until you pick the other one
 or name one with `--engine` or `CJX_ENGINE`, which both still win.
 
-**A run brings its home along.** Starting an agent on an engine that has no home
-volume for it yet, while the other engine does, copies that volume over first.
-So the agent is signed in on both sides, whichever way you switch.
-
 **`cjx export` and `cjx import` move a volume through a file**, to another
 machine or into a backup:
 

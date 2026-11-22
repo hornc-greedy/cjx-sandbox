@@ -679,44 +679,6 @@ func selectFixtureMode(t *testing.T, mode string) {
 	config.SaveSelection(a, m)
 }
 
-// Switching engines must not cost the login: the home volume is carried over
-// from the other engine before the agent starts.
-func TestRunAgentCarriesTheHomeOver(t *testing.T) {
-	runFixture(t)
-	c := enginetest.Fake(t, "info --format=>name=seccomp,profile=builtin"+
-		// The two engines ask differently: podman has a verb for it, docker
-		// inspects. Docker answers "missing", podman "here it is".
-		";docker volume inspect=>"+
-		";podman volume exists=>ok"+
-		";image inspect --format=>sha256:1"+
-		";logs=>Accepting HTTP Socket connections at conn13"+
-		";network inspect=>10.89.0.0/24"+
-		";inspect --format=>10.89.0.7")
-	e, err := engine.Detect(t.Context(), engine.Docker)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := runAgent(t.Context(), e, "", runOpts{}); err != nil {
-		t.Fatal(err)
-	}
-
-	var read, write string
-	for _, call := range c.All() {
-		if strings.Contains(call, "cjx-home-fixture-subscription:/home/agent:ro") {
-			read = call
-		}
-		if strings.Contains(call, "-xf") {
-			write = call
-		}
-	}
-	if read == "" || write == "" {
-		t.Fatalf("the home was not streamed over: %v", c.All())
-	}
-	if !strings.Contains(read, "--entrypoint tar") {
-		t.Errorf("the source was not read with tar: %s", read)
-	}
-}
-
 // A bad --add-dir must fail before anything is built.
 func TestRunAgentStopsBeforeTouchingTheEngine(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
