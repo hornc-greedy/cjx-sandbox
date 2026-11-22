@@ -5,6 +5,7 @@ package firewall
 import (
 	"bytes"
 	"context"
+	"crypto/rand"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -12,6 +13,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 
@@ -27,7 +29,7 @@ import (
 type Session struct {
 	eng          *engine.Engine
 	container    string
-	network      string
+	network      string // the session network, empty when Squid listens on loopback
 	agentNetwork []string
 	proxyURL     string
 	dir          string
@@ -58,9 +60,9 @@ func sessionDir(e *engine.Engine, a config.Agent, m config.Mode, pid int) string
 	return filepath.Join(config.CacheDir(), "firewall", sessionKey(e, a, m, pid))
 }
 
-// Start provisions the session network and the Squid container for one run.
-// The agent shares the network with Squid and nothing else. Under a closed
-// policy it has no other way out.
+// Start provisions the Squid container for one run and the way the agent
+// reaches it. A mode with local model ports runs on loopback, every other one
+// on a session network.
 func Start(
 	ctx context.Context, e *engine.Engine, a config.Agent, m config.Mode, p Policy,
 ) (*Session, error) {
@@ -70,7 +72,6 @@ func Start(
 	s := &Session{
 		eng:       e,
 		container: sessionContainerName(e, a, m, pid),
-		network:   sessionNetworkName(e, a, m, pid),
 		dir:       sessionDir(e, a, m, pid),
 	}
 
@@ -89,7 +90,13 @@ func Start(
 		return nil, fmt.Errorf("session %s already locked: %w", s.container, err)
 	}
 
-	if err := s.startOnNetwork(ctx, p); err != nil {
+	if len(p.LocalPorts) > 0 {
+		err = s.startOnLoopback(ctx, p)
+	} else {
+		s.network = sessionNetworkName(e, a, m, pid)
+		err = s.startOnNetwork(ctx, p)
+	}
+	if err != nil {
 		s.cleanup()
 		return nil, err
 	}
@@ -109,17 +116,17 @@ func (s *Session) startOnNetwork(ctx context.Context, p Policy) error {
 	if err != nil {
 		return err
 	}
-	conf := squidConfig(p, subnets, DetectUpstreamProxy())
-	// 0o644: bind-mounted to firewall UID, needs world-readable.
-	err = os.WriteFile(filepath.Join(s.dir, "squid.conf"), []byte(conf), 0o644) //nolint:gosec
-	if err != nil {
+	if err := s.writeConfig(squidConfig(p, clients{subnets: subnets}, DetectUpstreamProxy())); err != nil {
 		return err
 	}
 	secrets, err := containerSecrets(p.Secrets)
 	if err != nil {
 		return err
 	}
-	if err := startFirewallContainer(ctx, s, secrets); err != nil {
+	// The outbound network so Squid reaches the upstream, the session's own so
+	// the agent talks to this Squid.
+	networks := []string{s.eng.DefaultNetwork(), s.network}
+	if err := startFirewallContainer(ctx, s, networks, nil, secrets); err != nil {
 		return err
 	}
 	ip, err := s.eng.InspectIP(ctx, s.container, s.network)
@@ -131,6 +138,50 @@ func (s *Session) startOnNetwork(ctx context.Context, p Policy) error {
 	return nil
 }
 
+// startOnLoopback runs Squid in the pasta network mode with its port on the
+// host's loopback. The agent gets no network of its own. pasta forwards only
+// Squid's port and the model servers' ports from its loopback to the host's.
+func (s *Session) startOnLoopback(ctx context.Context, p Policy) error {
+	if err := s.writeConfig(squidConfig(p, clients{}, DetectUpstreamProxy())); err != nil {
+		return err
+	}
+	secrets, err := containerSecrets(p.Secrets)
+	if err != nil {
+		return err
+	}
+	password := rand.Text()
+	secrets = append(secrets, "CJX_PROXY_AUTH=cjx:"+password)
+	publish := []string{"-p", "127.0.0.1::8080"}
+	if err := startFirewallContainer(ctx, s, []string{"pasta"}, publish, secrets); err != nil {
+		return err
+	}
+
+	proxyPort, err := s.eng.PublishedPort(ctx, s.container, 8080)
+	if err != nil {
+		return err
+	}
+	// Always 127.0.0.1: localhost may resolve to ::1, where nothing listens.
+	s.proxyURL = fmt.Sprintf("http://cjx:%s@127.0.0.1:%d", password, proxyPort)
+	forwards := []string{"-T", strconv.Itoa(proxyPort)}
+	for _, port := range p.LocalPorts {
+		forwards = append(forwards, "-T", strconv.Itoa(port))
+	}
+	if p.Open {
+		s.agentNetwork = []string{"--network", "pasta:" + strings.Join(forwards, ",")}
+		return nil
+	}
+	// Without a tap device there is no route to a name server.
+	forwards = append([]string{"--splice-only"}, forwards...)
+	s.agentNetwork = []string{"--network", "pasta:" + strings.Join(forwards, ","), "--dns=none"}
+	return nil
+}
+
+// writeConfig puts the session's squid.conf where Squid reads it.
+func (s *Session) writeConfig(conf string) error {
+	// 0o644: bind-mounted to firewall UID, needs world-readable.
+	return os.WriteFile(filepath.Join(s.dir, "squid.conf"), []byte(conf), 0o644) //nolint:gosec
+}
+
 // Stop tears the session down, independent of the run context so a cancelled
 // run still cleans up.
 func Stop(s *Session) { s.cleanup() }
@@ -139,7 +190,9 @@ func Stop(s *Session) { s.cleanup() }
 func (s *Session) cleanup() {
 	_ = s.lock.Close()
 	s.eng.Remove(engine.Container, s.container)
-	s.eng.Remove(engine.Network, s.network)
+	if s.network != "" {
+		s.eng.Remove(engine.Network, s.network)
+	}
 	_ = os.RemoveAll(s.dir)
 }
 
@@ -268,7 +321,9 @@ func containerSecrets(secrets []Secret) ([]string, error) {
 const squidReady = "HTTP Socket connections at"
 
 // Blocks until Squid reports it is accepting, so the agent never starts too early.
-func startFirewallContainer(ctx context.Context, s *Session, secrets []string) error {
+func startFirewallContainer(
+	ctx context.Context, s *Session, networks, publish, secrets []string,
+) error {
 	args := []string{
 		"--tmpfs", "/var/spool/squid",
 		"--tmpfs", "/var/log/squid",
@@ -278,10 +333,8 @@ func startFirewallContainer(ctx context.Context, s *Session, secrets []string) e
 	}
 	args = append(args, s.eng.SecurityArgs()...)
 	args = append(args, s.eng.NoProxyInjectArgs()...)
+	args = append(args, publish...)
 	args = append(args, image.Firewall)
-	// The outbound network so Squid reaches the upstream, the session's own so
-	// the agent talks to this Squid.
-	networks := []string{s.eng.DefaultNetwork(), s.network}
 	if err := s.eng.RunDetached(ctx, s.container, networks, args, secrets); err != nil {
 		return err
 	}

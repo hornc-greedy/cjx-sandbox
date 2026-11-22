@@ -57,6 +57,12 @@ func TestSecurityArgs(t *testing.T) {
 	}
 }
 
+func TestSupportsPastaOnlyUnderPodman(t *testing.T) {
+	if !podman().SupportsPasta() || docker().SupportsPasta() {
+		t.Error("pasta is Podman's alone")
+	}
+}
+
 // cjx hands a microVM to Podman's crun only.
 func TestSupportsVMOnlyUnderPodman(t *testing.T) {
 	if !podman().SupportsVM() {

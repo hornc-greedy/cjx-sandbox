@@ -87,6 +87,8 @@ and, from crun 1.27 on, its CPU limit as vCPUs. Squid stays an ordinary
 container. cjx supports this only with Podman, through crun and the `crun-krun`
 package, and refuses `--vm` under Docker. The VM has a network and a loopback of
 its own, so tests and dev servers that pick a free port work as in a container.
+In a mode with local models it shares the container's network instead, where a
+server on a port the system picks cannot be reached.
 
 - **Fedora Workstation:** `sudo dnf install crun-krun`
 - **Fedora Silverblue / Kinoite:** `rpm-ostree install crun-krun`, then reboot

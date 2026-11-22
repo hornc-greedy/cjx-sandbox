@@ -96,9 +96,9 @@ func TestBuildArgsAlwaysNameTheContainerfile(t *testing.T) {
 
 func TestProxyArgs(t *testing.T) {
 	for _, e := range []*Engine{podman(), docker()} {
-		got := e.ProxyArgs("http://10.0.0.2:8080")
-		if !slices.Contains(got, "HTTP_PROXY=http://10.0.0.2:8080") {
-			t.Errorf("%s: proxy not set, got %v", e.bin, got)
+		got := e.ProxyArgs()
+		if !slices.Contains(got, "HTTPS_PROXY") {
+			t.Errorf("%s: proxy not named, got %v", e.bin, got)
 		}
 		if !slices.Contains(got, "NO_PROXY=localhost,127.0.0.1") {
 			t.Errorf("%s: NO_PROXY must stay minimal, got %v", e.bin, got)

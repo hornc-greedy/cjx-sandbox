@@ -63,20 +63,17 @@ func TestBuildRunArgs(t *testing.T) {
 	eng := mustEngine(t)
 	a := config.Agent{Name: "test", Binary: "/bin/test", EnvPrefixes: []string{"CJXTEST_FOO_"}}
 	m := config.Mode{}
-	const (
-		network   = "cjx-net-test-1"
-		sessProxy = "http://10.99.99.99:8080"
-	)
+	const network = "cjx-net-test-1"
 
-	// podman's own proxy injection is always off, and cjx points the vars at Squid.
+	// podman's own proxy injection is always off, and cjx names the vars it points at Squid.
 	t.Run("firewall points proxy at Squid", func(t *testing.T) {
 		args := buildRunArgs(eng, sandboxRun{
-			Agent: a, Mode: m, Workdir: "/tmp/cwd", NetworkArgs: []string{"--network", network}, ProxyURL: sessProxy,
+			Agent: a, Mode: m, Workdir: "/tmp/cwd", NetworkArgs: []string{"--network", network},
 		})
 		if !slices.Contains(args, "--http-proxy=false") {
 			t.Errorf("missing --http-proxy=false: %v", args)
 		}
-		for _, want := range []string{"HTTP_PROXY=" + sessProxy, "HTTPS_PROXY=" + sessProxy} {
+		for _, want := range []string{"HTTP_PROXY", "HTTPS_PROXY"} {
 			if !slices.Contains(args, want) {
 				t.Errorf("missing %q in %v", want, args)
 			}
@@ -85,7 +82,7 @@ func TestBuildRunArgs(t *testing.T) {
 	t.Run("rw mounts read-write", func(t *testing.T) {
 		args := buildRunArgs(eng, sandboxRun{
 			runOpts: runOpts{rw: true}, Agent: a, Mode: m,
-			Workdir: "/tmp/cwd", NetworkArgs: []string{"--network", network}, ProxyURL: sessProxy,
+			Workdir: "/tmp/cwd", NetworkArgs: []string{"--network", network},
 		})
 		var mount string
 		for i, arg := range args {
@@ -99,7 +96,7 @@ func TestBuildRunArgs(t *testing.T) {
 	})
 	t.Run("default mounts read-only", func(t *testing.T) {
 		args := buildRunArgs(eng, sandboxRun{
-			Agent: a, Mode: m, Workdir: "/tmp/cwd", NetworkArgs: []string{"--network", network}, ProxyURL: sessProxy,
+			Agent: a, Mode: m, Workdir: "/tmp/cwd", NetworkArgs: []string{"--network", network},
 		})
 		var mount string
 		for i, arg := range args {
@@ -113,7 +110,7 @@ func TestBuildRunArgs(t *testing.T) {
 	})
 	t.Run("network from session", func(t *testing.T) {
 		args := buildRunArgs(eng, sandboxRun{
-			Agent: a, Mode: m, Workdir: "/tmp/cwd", NetworkArgs: []string{"--network", network}, ProxyURL: sessProxy,
+			Agent: a, Mode: m, Workdir: "/tmp/cwd", NetworkArgs: []string{"--network", network},
 		})
 		for i, arg := range args {
 			if arg == "--network" && i+1 < len(args) && args[i+1] == network {
@@ -124,7 +121,7 @@ func TestBuildRunArgs(t *testing.T) {
 	})
 	t.Run("default resource limits", func(t *testing.T) {
 		args := buildRunArgs(eng, sandboxRun{
-			Agent: a, Mode: m, Workdir: "/tmp/cwd", NetworkArgs: []string{"--network", network}, ProxyURL: sessProxy,
+			Agent: a, Mode: m, Workdir: "/tmp/cwd", NetworkArgs: []string{"--network", network},
 		})
 		for _, want := range []string{"--cpus=2", "--memory=4g", "--pids-limit=512"} {
 			if !slices.Contains(args, want) {
@@ -146,6 +143,16 @@ func TestBuildRunArgs(t *testing.T) {
 			}
 		}
 	})
+	// Local model ports end on the container's loopback, which passt would hide.
+	t.Run("vm keeps the socket relay for local models", func(t *testing.T) {
+		args := strings.Join(buildRunArgs(eng, sandboxRun{
+			runOpts: runOpts{vm: true}, Agent: a, Mode: config.Mode{LocalPorts: []int{11434}},
+			Workdir: "/tmp/cwd",
+		}), " ")
+		if strings.Contains(args, "krun.use_passt") {
+			t.Errorf("a local models run gets passt: %s", args)
+		}
+	})
 	t.Run("default runs without a VM", func(t *testing.T) {
 		args := buildRunArgs(eng, sandboxRun{Agent: a, Mode: m, Workdir: "/tmp/cwd"})
 		if slices.Contains(args, "--runtime=krun") || slices.Contains(args, "--annotation") {
@@ -158,7 +165,7 @@ func TestBuildRunArgs(t *testing.T) {
 		mode := config.Mode{Memory: "16g", PIDs: 1024}
 		args := buildRunArgs(eng, sandboxRun{
 			Agent: agent, Mode: mode, Workdir: "/tmp/cwd",
-			NetworkArgs: []string{"--network", network}, ProxyURL: sessProxy,
+			NetworkArgs: []string{"--network", network},
 		})
 		for _, want := range []string{"--cpus=4", "--memory=16g", "--pids-limit=1024"} {
 			if !slices.Contains(args, want) {
@@ -370,6 +377,11 @@ allow_hosts = ["api.example.com"]
     hosts = ["api.example.com"]
     header = "Authorization"
     format = "Bearer %s"
+
+  [[agent.mode]]
+  name = "Local"
+  volume = "fixture-local"
+  local_ports = [11434]
 `
 	if err := os.WriteFile(config.Path(config.LocalAgentsFile), []byte(local), 0o600); err != nil {
 		t.Fatal(err)
@@ -419,7 +431,7 @@ func TestRunAgentStartsTheSandboxBehindTheFirewall(t *testing.T) {
 	if !strings.Contains(calls[sandbox], "--network cjx-net-") {
 		t.Errorf("sandbox not on the session network: %s", calls[sandbox])
 	}
-	if !strings.Contains(calls[sandbox], "-e HTTPS_PROXY=http://10.89.0.7:8080") {
+	if !strings.Contains(calls[sandbox], "-e HTTPS_PROXY ") {
 		t.Errorf("sandbox does not trust the session proxy: %s", calls[sandbox])
 	}
 	if !c.Got("network rm cjx-net-") {
@@ -448,7 +460,7 @@ func TestRunAgentWithoutFirewallStillUsesSquid(t *testing.T) {
 		return strings.HasPrefix(s, "run --rm")
 	})]
 	if !strings.Contains(sandbox, "--network cjx-net-") ||
-		!strings.Contains(sandbox, "-e HTTPS_PROXY=http://10.88.0.9:8080") {
+		!strings.Contains(sandbox, "-e HTTPS_PROXY ") {
 		t.Errorf("sandbox not on the session network behind Squid: %s", sandbox)
 	}
 	if !c.Got("network create cjx-net-") {
@@ -535,6 +547,55 @@ func TestRunAgentStopsOnAMissingCredential(t *testing.T) {
 	}
 	if len(c.All()) > 0 {
 		t.Errorf("the engine was asked for something anyway: %v", c.All())
+	}
+}
+
+// A mode with local model ports puts the agent on pasta with only the proxy and
+// the model port forwarded, and points it at Squid on loopback.
+func TestRunAgentReachesLocalModelsThroughPasta(t *testing.T) {
+	runFixture(t)
+	selectFixtureMode(t, "Local")
+	c := enginetest.Fake(t, "image inspect --format=>sha256:1"+
+		";logs=>Accepting HTTP Socket connections at conn13"+
+		";port=>127.0.0.1:41929")
+	if err := runAgent(t.Context(), mustEngine(t), "", runOpts{}); err != nil {
+		t.Fatal(err)
+	}
+	calls := c.All()
+	sandbox := calls[slices.IndexFunc(calls, func(s string) bool {
+		return strings.HasPrefix(s, "run --rm")
+	})]
+	for _, want := range []string{
+		"--network pasta:--splice-only,-T,41929,-T,11434 --dns=none",
+		"-e HTTPS_PROXY ",
+	} {
+		if !strings.Contains(sandbox, want) {
+			t.Errorf("missing %q in %s", want, sandbox)
+		}
+	}
+	// The proxy password reaches the engine through its environment only.
+	if strings.Contains(sandbox, "@127.0.0.1") {
+		t.Errorf("proxy password on the command line: %s", sandbox)
+	}
+}
+
+// Local model servers need pasta, which Docker lacks, so the run stops before
+// anything is built.
+func TestRunAgentRefusesLocalPortsUnderDocker(t *testing.T) {
+	runFixture(t)
+	selectFixtureMode(t, "Local")
+	c := enginetest.Fake(t, "info --format=>name=seccomp,profile=builtin")
+	e, err := engine.Detect(t.Context(), engine.Docker)
+	if err != nil {
+		t.Fatal(err)
+	}
+	before := len(c.All())
+	err = runAgent(t.Context(), e, "", runOpts{})
+	if err == nil || !strings.Contains(err.Error(), "pasta") {
+		t.Fatalf("runAgent = %v, want the mode refused", err)
+	}
+	if after := c.All(); len(after) > before {
+		t.Errorf("the engine was asked for something anyway: %v", after[before:])
 	}
 }
 

@@ -4,6 +4,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -142,6 +143,42 @@ func TestStartKeepsSecretsOffDisk(t *testing.T) {
 	})
 	if err != nil {
 		t.Fatal(err)
+	}
+}
+
+// With local model ports Squid listens on loopback, and the agent has no network
+// of its own. pasta forwards only Squid's port and the model server's.
+func TestStartOnLoopback(t *testing.T) {
+	t.Setenv("XDG_CACHE_HOME", t.TempDir())
+	t.Setenv("HOME", t.TempDir())
+	c := enginetest.Fake(t, "run -d=>ok"+
+		";logs=>Accepting HTTP Socket connections at conn13"+
+		";port=>127.0.0.1:41929")
+	a, m := config.Agent{Name: "opencode"}, config.Mode{Name: "Local"}
+	s, err := Start(t.Context(), podmanEngine(t), a, m, Policy{LocalPorts: []int{11434}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer Stop(s)
+
+	want := []string{"--network", "pasta:--splice-only,-T,41929,-T,11434", "--dns=none"}
+	if got := s.AgentNetworkArgs(); !slices.Equal(got, want) {
+		t.Errorf("agent network = %q, want %q", got, want)
+	}
+	if !strings.HasPrefix(s.ProxyURL(), "http://cjx:") ||
+		!strings.HasSuffix(s.ProxyURL(), "@127.0.0.1:41929") {
+		t.Errorf("proxy URL: %q", s.ProxyURL())
+	}
+	if c.Got("network create") {
+		t.Errorf("a loopback session made a network: %v", c.All())
+	}
+	for _, call := range c.All() {
+		if strings.HasPrefix(call, "run -d") &&
+			(!strings.Contains(call, "--network pasta") ||
+				!strings.Contains(call, "-p 127.0.0.1::8080") ||
+				!strings.Contains(call, "-e CJX_PROXY_AUTH ")) {
+			t.Errorf("Squid not on pasta with a loopback port and a password: %s", call)
+		}
 	}
 }
 

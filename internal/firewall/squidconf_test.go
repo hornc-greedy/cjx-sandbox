@@ -89,7 +89,7 @@ func TestSquidConfig(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			got := squidConfig(c.policy, []string{"10.89.0.0/24"}, c.upstream)
+			got := squidConfig(c.policy, clients{subnets: []string{"10.89.0.0/24"}}, c.upstream)
 			for _, w := range c.want {
 				if !strings.Contains(got, w) {
 					t.Errorf("missing %q in:\n%s", w, got)
@@ -101,6 +101,22 @@ func TestSquidConfig(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// On loopback the agent signs in, since every local process can connect.
+func TestSquidConfigOnLoopback(t *testing.T) {
+	got := squidConfig(Policy{}, clients{}, "")
+	for _, w := range []string{
+		"auth_param basic program /usr/lib/squid/basic_ncsa_auth /run/cjx/passwd\n",
+		"acl session proxy_auth REQUIRED\n",
+	} {
+		if !strings.Contains(got, w) {
+			t.Errorf("missing %q in:\n%s", w, got)
+		}
+	}
+	if strings.Contains(got, "acl session src") {
+		t.Errorf("a loopback Squid filters by source:\n%s", got)
 	}
 }
 

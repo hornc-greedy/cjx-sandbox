@@ -142,6 +142,20 @@ entrypoint writes `/tmp/cjx-ca-bundle.pem`, the system's CAs and that
 certificate, for `SSL_CERT_FILE`, `CURL_CA_BUNDLE`, `GIT_SSL_CAINFO` and
 `REQUESTS_CA_BUNDLE`.
 
+### Local model servers
+
+A mode with `local_ports` starts `firewall.Start` on loopback instead of a session
+network. Squid runs with `--network pasta` and `-p 127.0.0.1::8080`, Podman picks
+the host port, and `PublishedPort` reads it back. The agent runs with
+`--network pasta:--splice-only,-T,<squid port>,-T,<model port>` and `--dns=none`,
+so it has only the loopback with those forwards, no route and no DNS. Its proxy URL
+contains a user and a password made per session, which reach Squid as
+`CJX_PROXY_AUTH`. The entrypoint hashes the password with `openssl passwd -apr1`
+for `basic_ncsa_auth`, since every local process can reach that port. The agent's
+run line names only `HTTP_PROXY` and `HTTPS_PROXY`, and `RunInteractive` passes
+their values through the engine's environment. Under `--no-firewall` the agent's
+pasta keeps its tap device and leaves out `--splice-only`.
+
 ### How your uid reaches the container
 
 The agent has to read and write the bind-mounted project as you. Rootless Podman
@@ -165,7 +179,8 @@ where its login lives. Podman's keep-id needs no chown.
 - `krun.use_passt=1` gives the VM a network interface through passt and a
   loopback of its own. Without passt libkrun relays every guest socket to the
   container's network, and a listener on port 0, as Go's `httptest` opens,
-  cannot be reached.
+  cannot be reached. A mode with `local_ports` keeps the relay, since pasta
+  forwards the model ports to the container's loopback.
 
 The image, the home volume and the session network are the same as without
 `--vm`, so nothing is rebuilt, and Squid keeps running as a plain container.

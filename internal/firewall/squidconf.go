@@ -11,9 +11,15 @@ import (
 
 // A Policy is what one session's Squid lets through.
 type Policy struct {
-	Hosts   []string // the allowlist, unless Open
-	Open    bool     // any host on any port, for --no-firewall
-	Secrets []Secret // credentials to add on the way to their hosts
+	Hosts      []string // the allowlist, unless Open
+	Open       bool     // any host on any port, for --no-firewall
+	Secrets    []Secret // credentials to add on the way to their hosts
+	LocalPorts []int    // model servers on the user's loopback
+}
+
+// clients says who may use a session's Squid.
+type clients struct {
+	subnets []string // the session network's; empty when Squid listens on loopback
 }
 
 // A Secret is a credential with the value the firewall puts into its header.
@@ -29,12 +35,13 @@ const (
 	caInContainer          = "/run/cjx/ca.pem"
 	certDBInContainer      = "/run/cjx/ssl_db"
 	credentialsInContainer = "/run/cjx/credentials.conf"
+	passwordsInContainer   = "/run/cjx/passwd"
 )
 
 // squidConfig is the session's squid.conf. It holds no secret. Those reach the
-// container through credentialLines. subnets are the session network's, the
-// only clients Squid serves. upstream is a host:port parent proxy, or "".
-func squidConfig(p Policy, subnets []string, upstream string) string {
+// container through credentialLines. c says which clients Squid serves. upstream
+// is a host:port parent proxy, or "".
+func squidConfig(p Policy, c clients, upstream string) string {
 	var b strings.Builder
 	line := func(format string, args ...any) { fmt.Fprintf(&b, format+"\n", args...) }
 
@@ -50,7 +57,14 @@ func squidConfig(p Policy, subnets []string, upstream string) string {
 	}
 
 	line("")
-	line("acl session src %s", strings.Join(subnets, " "))
+	if len(c.subnets) > 0 {
+		line("acl session src %s", strings.Join(c.subnets, " "))
+	} else {
+		// On loopback every local process could connect, so the agent signs in.
+		line("auth_param basic program /usr/lib/squid/basic_ncsa_auth %s", passwordsInContainer)
+		line("auth_param basic realm cjx")
+		line("acl session proxy_auth REQUIRED")
+	}
 	line("acl https proto HTTPS")
 	line("http_access deny !session")
 	if p.Open {

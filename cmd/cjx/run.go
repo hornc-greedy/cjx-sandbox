@@ -96,6 +96,12 @@ func runSandbox(ctx context.Context, e *engine.Engine, arg string, opts runOpts)
 		return err
 	}
 
+	// Refused before it is saved, so the next run does not pick it again.
+	if len(mode.LocalPorts) > 0 && !e.SupportsPasta() {
+		return fmt.Errorf("mode %s reaches local model servers through pasta, "+
+			"which needs podman, not %s", mode.Name, e.Name())
+	}
+
 	config.SaveSelection(agent, mode)
 
 	// Asked before the image builds, so nobody waits through a build for a prompt.
@@ -140,6 +146,7 @@ func runSandbox(ctx context.Context, e *engine.Engine, arg string, opts runOpts)
 	// still adds the credentials.
 	session, err := firewall.Start(ctx, e, agent, mode, firewall.Policy{
 		Hosts: hosts, Open: opts.noFirewall, Secrets: secrets,
+		LocalPorts: mode.LocalPorts,
 	})
 	if err != nil {
 		return err
@@ -153,13 +160,13 @@ func runSandbox(ctx context.Context, e *engine.Engine, arg string, opts runOpts)
 
 	run := sandboxRun{
 		runOpts: opts, Agent: agent, Mode: mode, Workdir: cwd, MCPPath: mcp,
-		NetworkArgs: session.AgentNetworkArgs(), ProxyURL: session.ProxyURL(),
+		NetworkArgs: session.AgentNetworkArgs(),
 	}
 	if len(secrets) > 0 {
 		run.CACert = firewall.CACertPath()
 	}
 	args := buildRunArgs(e, run)
-	return e.RunInteractive(ctx, args...)
+	return e.RunInteractive(ctx, engine.ProxyEnv(session.ProxyURL()), args...)
 }
 
 // carryHomeOver copies this mode's home volume from the other engine when this

@@ -110,6 +110,34 @@ and every host below it, so name a whole domain only where every host under it
 is yours. A password holds no spaces. cjx warns when other users can read the
 file, so give it mode 0600.
 
+## Reach local model servers
+
+A mode with `local_ports` reaches model servers on your machine, such as Ollama
+on 11434 or LM Studio on 1234, while they stay bound to 127.0.0.1. The block below
+adds such a mode to OpenCode:
+
+```toml
+[[agent]]
+name = "opencode"
+
+  [[agent.mode]]
+  name = "MyLocal"
+  display = "My local models"
+  volume = "opencode-mylocal"
+  local_ports = [11434]
+```
+
+The agent then has no network of its own. Podman's pasta network mode forwards
+only these ports and Squid's port from the agent's loopback to yours, and every
+other request still goes through Squid and the allowlist. The agent finds each
+server at 127.0.0.1 on its usual port.
+
+Squid's port sits on your loopback too, so the agent signs in to it with a
+password cjx makes for each session. Under `--no-firewall` the agent also reaches
+the internet directly and resolves names. The mode needs Podman with pasta 2026_01_20 or newer, and
+under Docker cjx refuses it. Like any program on your machine, the agent can use
+the whole API of the model server.
+
 ## Extend the allowlist
 
 Built-in hosts of the selected agent are merged in automatically. The `allowlist` file is for extras you actually need. Most setups need just the npm registry so `npx`-launched MCP servers can fetch their packages:

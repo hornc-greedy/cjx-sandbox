@@ -41,6 +41,7 @@ type Engine struct {
 	hostUIDInContainer  bool // container processes carry the host uid unchanged
 	attachesAllNetworks bool // takes every --network on the run line, not one
 	krun                bool // crun can start a container in a libkrun microVM
+	pasta               bool // has the pasta network mode, which reaches the host's loopback
 	machineBacked       bool // runs containers in a VM whose clock can drift
 	selinuxLabel        bool // relabels bind mounts, so they need a :z/:Z suffix
 }
@@ -66,6 +67,7 @@ func podman() *Engine {
 		buildFlags:          []string{"--format", "docker", "--http-proxy=false"},
 		attachesAllNetworks: true,
 		krun:                true,
+		pasta:               true,
 		machineBacked:       true,
 		selinuxLabel:        true,
 	}
@@ -132,6 +134,10 @@ func (e *Engine) IdentityArgs() []string { return e.identity }
 // Rootless Podman containers already have theirs, so they get no flags.
 func (e *Engine) UserNamespaceArgs() []string { return e.userNamespace }
 
+// SupportsPasta reports whether cjx can start a container in the pasta network
+// mode.
+func (e *Engine) SupportsPasta() bool { return e.pasta }
+
 // PublishedPort is the host port a container's TCP port is published on.
 func (e *Engine) PublishedPort(ctx context.Context, container string, port int) (int, error) {
 	out, err := exec.CommandContext(ctx, e.bin,
@@ -151,20 +157,23 @@ func (e *Engine) PublishedPort(ctx context.Context, container string, port int) 
 func (e *Engine) SupportsVM() bool { return e.krun }
 
 // VMArgs hand the container to libkrun, a microVM with a kernel of its own and
-// cpus vCPUs. crun sizes its memory from --memory. passt gives the VM a network
-// interface and a loopback of its own. libkrun would otherwise relay the guest's
-// sockets to the container's network, where a listener on port 0 cannot be
-// reached.
+// cpus vCPUs. crun sizes its memory from --memory. With ownNetwork the VM gets a
+// network interface through passt and a loopback of its own. Without it libkrun
+// relays the guest's sockets to the container's network, where 127.0.0.1 is the
+// container's and a listener on port 0 cannot be reached.
 //
 // The runtime krun is crun with its libkrun handler always on, so a host
 // without libkrun fails the run. The annotation run.oci.handler would let a
 // runtime without that handler start a plain container instead.
-func (e *Engine) VMArgs(cpus int) []string {
-	return []string{
+func (e *Engine) VMArgs(cpus int, ownNetwork bool) []string {
+	args := []string{
 		"--runtime=krun",
 		"--annotation", "krun.cpus=" + strconv.Itoa(cpus),
-		"--annotation", "krun.use_passt=1",
 	}
+	if ownNetwork {
+		args = append(args, "--annotation", "krun.use_passt=1")
+	}
+	return args
 }
 
 // BindMount returns the -v value for a host path only this container uses. mode
@@ -216,16 +225,19 @@ func (e *Engine) NetworkSubnets(ctx context.Context, name string) ([]string, err
 // sets them itself, to the session's Squid.
 func (e *Engine) NoProxyInjectArgs() []string { return e.noProxyInject }
 
-// ProxyArgs point the container at url. Set explicitly, they also win over the
-// values Docker would take from ~/.docker/config.json.
-func (e *Engine) ProxyArgs(url string) []string {
+// ProxyArgs name the proxy variables of the container. Set explicitly, they also
+// win over the values Docker would take from ~/.docker/config.json.
+func (e *Engine) ProxyArgs() []string {
 	// NO_PROXY stays minimal on purpose: everything beyond localhost goes
 	// through Squid.
-	return []string{
-		"-e", "HTTP_PROXY=" + url,
-		"-e", "HTTPS_PROXY=" + url,
-		"-e", "NO_PROXY=localhost,127.0.0.1",
-	}
+	return []string{"-e", "HTTP_PROXY", "-e", "HTTPS_PROXY", "-e", "NO_PROXY=localhost,127.0.0.1"}
+}
+
+// ProxyEnv points the variables ProxyArgs names at url. They reach the
+// container through the engine's own environment, so a proxy password never
+// shows on a command line other users can read.
+func ProxyEnv(url string) []string {
+	return []string{"HTTP_PROXY=" + url, "HTTPS_PROXY=" + url}
 }
 
 // A Build describes one image build. Every field but Context and Tag may be
@@ -295,10 +307,11 @@ func (e *Engine) Run(ctx context.Context, args ...string) error {
 }
 
 // RunInteractive runs a container attached to this terminal and returns when it
-// exits. WaitDelay bounds how long an unresponsive container keeps cjx alive
-// after ctx is cancelled.
-func (e *Engine) RunInteractive(ctx context.Context, args ...string) error {
+// exits. env adds KEY=value pairs to the engine's environment. WaitDelay bounds
+// how long an unresponsive container keeps cjx alive after ctx is cancelled.
+func (e *Engine) RunInteractive(ctx context.Context, env []string, args ...string) error {
 	c := exec.CommandContext(ctx, e.bin, args...)
+	c.Env = append(os.Environ(), env...)
 	c.WaitDelay = 5 * time.Second
 	c.Stdin = os.Stdin
 	c.Stdout = os.Stdout

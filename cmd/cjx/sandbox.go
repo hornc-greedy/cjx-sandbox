@@ -129,7 +129,6 @@ type sandboxRun struct {
 	Workdir     string   // host directory mounted at /workspace
 	MCPPath     string   // host mcp.json, empty when the agent has none
 	NetworkArgs []string // run flags that reach the session's Squid
-	ProxyURL    string   // that Squid
 	CACert      string   // host CA certificate to trust, empty without credentials
 }
 
@@ -165,7 +164,9 @@ func buildRunArgs(e *engine.Engine, r sandboxRun) []string {
 	args = append(args, e.IdentityArgs()...)
 	args = append(args, e.SecurityArgs()...)
 	if r.vm {
-		args = append(args, e.VMArgs(limits.CPUs)...)
+		// pasta forwards the local model ports to the container's loopback,
+		// which only libkrun's socket relay shares with the guest.
+		args = append(args, e.VMArgs(limits.CPUs, len(m.LocalPorts) == 0)...)
 	}
 	if a.NeedsUserns {
 		args = append(args, e.UserNamespaceArgs()...)
@@ -181,7 +182,7 @@ func buildRunArgs(e *engine.Engine, r sandboxRun) []string {
 		args = append(args, "-v", e.SharedBindMount(d, d, mountMode))
 	}
 	args = append(args, r.NetworkArgs...)
-	args = append(args, e.ProxyArgs(r.ProxyURL)...)
+	args = append(args, e.ProxyArgs()...)
 	for _, kv := range append(terminalEnv(), hostEnv(a, m)...) {
 		args = append(args, "-e", kv)
 	}
