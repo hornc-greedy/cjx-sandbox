@@ -70,3 +70,26 @@ func TestSaveLoadSelection(t *testing.T) {
 		t.Error("loadSelection should fail on malformed file")
 	}
 }
+
+// Each mode keeps its own model, and a later choice of agent and mode keeps them.
+func TestSaveModel(t *testing.T) {
+	t.Setenv("XDG_CACHE_HOME", t.TempDir())
+	t.Setenv("HOME", t.TempDir())
+	agents := testAgents()
+	claude, pi := agents[0], agents[1]
+	if got := SavedModel(claude, claude.Modes[0]); got != "" {
+		t.Errorf("nothing saved yet, got %q", got)
+	}
+	SaveModel(claude, claude.Modes[0], "lfm2.5:8b")
+	SaveModel(pi, pi.Modes[0], "qwen3.5:4b")
+	SaveSelection(claude, claude.Modes[1])
+	if got := SavedModel(claude, claude.Modes[0]); got != "lfm2.5:8b" {
+		t.Errorf("claude model = %q", got)
+	}
+	if got := SavedModel(pi, pi.Modes[0]); got != "qwen3.5:4b" {
+		t.Errorf("pi model = %q", got)
+	}
+	if got := SavedModel(claude, claude.Modes[1]); got != "" {
+		t.Errorf("a mode without a choice got %q", got)
+	}
+}

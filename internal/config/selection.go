@@ -7,11 +7,12 @@ import (
 )
 
 // A Selection is what the last run was made of: agent, mode and the engine it
-// ran on.
+// ran on, and the local model each mode with a model flag ran last.
 type Selection struct {
-	Agent  string `json:"agent"`
-	Mode   string `json:"mode"`
-	Engine string `json:"engine,omitempty"`
+	Agent  string            `json:"agent"`
+	Mode   string            `json:"mode"`
+	Engine string            `json:"engine,omitempty"`
+	Models map[string]string `json:"models,omitempty"` // by agent/mode
 }
 
 func selectionPath() string {
@@ -66,6 +67,19 @@ func SaveEngine(name string) {
 
 // SavedEngine is that runtime, "" when none was ever chosen.
 func SavedEngine() string { return readSelection().Engine }
+
+// SaveModel records the local model mode m of agent a runs with.
+func SaveModel(a Agent, m Mode, model string) {
+	s := readSelection()
+	if s.Models == nil {
+		s.Models = map[string]string{}
+	}
+	s.Models[a.Name+"/"+m.Name] = model
+	writeSelection(s)
+}
+
+// SavedModel is that model, "" when none was ever chosen.
+func SavedModel(a Agent, m Mode) string { return readSelection().Models[a.Name+"/"+m.Name] }
 
 // FindSelection resolves s against the current agents. ok is false once the agent
 // or mode has been dropped from the agent list.
