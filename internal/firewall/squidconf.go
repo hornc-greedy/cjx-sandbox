@@ -82,6 +82,15 @@ func squidConfig(p Policy, c clients, upstream string) string {
 		line("http_access allow to_model%d", port)
 	}
 	line("http_access deny !session")
+	if len(p.Secrets) > 0 {
+		// The firewall sees inside the tunnels it opens to add a credential,
+		// and a git push there would carry the user's credential. Both marks
+		// of the request that writes come from Git's HTTP protocol.
+		line(`acl git_push_path urlpath_regex /git-receive-pack$`)
+		line(`acl git_push_type req_header Content-Type -i ^application/x-git-receive-pack-request`)
+		line("http_access deny https git_push_path")
+		line("http_access deny https git_push_type")
+	}
 	if p.Open {
 		line("http_access allow all")
 	} else {

@@ -32,7 +32,7 @@ func TestSquidConfig(t *testing.T) {
 				"acl session src 10.89.0.0/24\nacl https proto HTTPS\nhttp_access deny !session\n",
 			},
 			wantNot: []string{
-				"ssl-bump", "ssl_bump", "request_header", "include", "allow https",
+				"ssl-bump", "ssl_bump", "request_header", "include", "allow https", "git_push",
 			},
 		},
 		{
@@ -62,6 +62,19 @@ func TestSquidConfig(t *testing.T) {
 				"http_access allow https SSL_ports allowed_dst",
 			},
 			wantNot: []string{"tok", "ghp"},
+		},
+		{
+			// Squid reads http_access top down, so the refusal has to come
+			// before the open policy lets everything through.
+			name:   "a git push to a credential host is refused, also when open",
+			policy: Policy{Open: true, Secrets: []Secret{gh}},
+			want: []string{
+				"http_access deny !session\n" +
+					"acl git_push_path urlpath_regex /git-receive-pack$\n" +
+					"acl git_push_type req_header Content-Type -i ^application/x-git-receive-pack-request\n" +
+					"http_access deny https git_push_path\nhttp_access deny https git_push_type\n" +
+					"http_access allow all\n",
+			},
 		},
 		{
 			name: "a wildcard host covers its subdomains",

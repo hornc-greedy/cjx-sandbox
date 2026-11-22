@@ -127,7 +127,9 @@ credential it denies the agent's own `header` towards its hosts and includes
 `/run/cjx/credentials.conf`, where a `request_header_add` per credential contains
 the value, so two credentials on the same header but different hosts never
 overwrite each other. Both rules also require `proto HTTPS`, so plain HTTP and the
-CONNECT Squid sends to a parent proxy never get a value.
+CONNECT Squid sends to a parent proxy never get a value. Inside those tunnels
+Squid denies the request that writes in a git push, matched by the path
+`/git-receive-pack` or its content type, as Git's HTTP protocol defines them.
 
 A CONNECT that `http_access` denies is bumped as well. On a bumping port Squid
 serves every error that way, before it checks the `ssl_bump` rules. It answers
