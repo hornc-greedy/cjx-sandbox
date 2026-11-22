@@ -20,13 +20,13 @@ import (
 	"github.com/hornc-greedy/cjx-sandbox/internal/ui"
 )
 
-// Base is what every agent layer builds on, Firewall runs each session's Squid.
+// Base is what every agent layer builds on. Firewall runs each session's Squid.
 const (
 	Base     = "localhost/cjx-base:latest"
 	Firewall = "localhost/cjx-firewall:latest"
 )
 
-// driftHashLabel carries the hash cjx compares against to decide on a rebuild.
+// driftHashLabel holds the hash cjx compares to decide on a rebuild.
 const driftHashLabel = "cjx.drift-hash"
 
 // The per-agent images start with these, followed by the agent name.
@@ -40,8 +40,8 @@ func AgentTag(a config.Agent) string {
 	return AgentPrefix + a.Name + ":latest"
 }
 
-// UserTag names the image a run starts: the agent image with the user's own
-// layer on top, or an alias of it.
+// UserTag names the image a run starts. It is the agent image with the user's
+// own layer on top, or an alias of it.
 func UserTag(a config.Agent) string {
 	return UserPrefix + a.Name + ":latest"
 }
@@ -104,7 +104,7 @@ func BuildAgent(ctx context.Context, e *engine.Engine, a config.Agent, extraArgs
 
 	containerfile := agentContainerfile(a)
 	cf := filepath.Join(tmp, "Containerfile")
-	// 0o644: build context, container reads, world-readable is fine.
+	// A build context file, so world-readable is fine.
 	if err := os.WriteFile(cf, []byte(containerfile), 0o644); err != nil { //nolint:gosec
 		return err
 	}
@@ -120,7 +120,6 @@ func BuildAgent(ctx context.Context, e *engine.Engine, a config.Agent, extraArgs
 	return nil
 }
 
-// driftHash hashes the agent definition, generated Containerfile, and base digest.
 func driftHash(a config.Agent, baseDigest, containerfile string) string {
 	h := sha256.New()
 	_, _ = fmt.Fprintf(h, "name=%s\n", a.Name)
@@ -144,7 +143,6 @@ func embeddedDriftHash(fsys fs.FS) (string, error) {
 	return hex.EncodeToString(h.Sum(nil)), nil
 }
 
-// userDriftHash hashes the user build-context tree plus the agent image digest.
 func userDriftHash(buildCtxDir, agentDigest string) (string, error) {
 	h, err := hashTree(os.DirFS(buildCtxDir))
 	if err != nil {
@@ -213,9 +211,8 @@ func ensureEmbedded(
 }
 
 // EnsureAgent rebuilds the agent image when it is missing or has drifted and
-// reports whether it did. The user layer on top is left alone; EnsureUser runs
-// next and retags or rebuilds it. Removing it here would pull the image out from
-// under a session that is still running on it.
+// reports whether it did. It leaves the user layer to EnsureUser, because
+// removing it here would pull the image from under a running session.
 func EnsureAgent(ctx context.Context, e *engine.Engine, a config.Agent) (bool, error) {
 	needsBuild := !e.Exists(engine.Image, AgentTag(a))
 	if !needsBuild {
@@ -259,7 +256,7 @@ func BuildUser(ctx context.Context, e *engine.Engine, a config.Agent, extraArgs 
 // userLayer is the directory of the user's own Containerfile for a, and the
 // drift hash a build of it carries. dir is "" when a has nothing to stack.
 func userLayer(ctx context.Context, e *engine.Engine, a config.Agent) (dir, hash string, err error) {
-	// Only mcp = true agents get the shared mcp-server layer; others alias the agent image.
+	// Only agents with mcp = true get the shared mcp-server layer.
 	if !a.Mcp {
 		return "", "", nil
 	}
@@ -278,7 +275,8 @@ func userLayer(ctx context.Context, e *engine.Engine, a config.Agent) (dir, hash
 	return dir, hash, err
 }
 
-// Install runs with HOME=/opt/cjx/stash so it survives the home-volume overlay.
+// agentContainerfile runs Install with HOME=/opt/cjx/stash so it survives the
+// home-volume overlay.
 func agentContainerfile(a config.Agent) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "FROM %s\n\n", Base)
@@ -297,7 +295,7 @@ func agentContainerfile(a config.Agent) string {
 		b.WriteString("ENV HOME=/home/agent NPM_CONFIG_PREFIX=/home/agent/.local " +
 			"PATH=/home/agent/.local/bin:/usr/local/bin:/usr/bin:/bin\n")
 	}
-	// Final USER agent: avoids root leak for packages-only agents.
+	// A packages-only agent would otherwise run as root.
 	b.WriteString("USER agent\n")
 	return b.String()
 }
@@ -328,7 +326,7 @@ func stackUser(
 	}
 	wrapped := filepath.Join(tmp, "Containerfile.cjx")
 	body := []byte(wrapUserContainerfile(a, string(userContent)))
-	// 0o644: build context, world-readable is fine.
+	// A build context file, so world-readable is fine.
 	if err := os.WriteFile(wrapped, body, 0o644); err != nil { //nolint:gosec
 		return err
 	}
@@ -359,13 +357,14 @@ func wrapUserContainerfile(a config.Agent, userContent string) string {
 	return b.String()
 }
 
-// Scoped by the drift-hash label so only cjx's own orphans are removed.
+// pruneDanglingArgs filters by the drift-hash label so only cjx's own images
+// are removed.
 func pruneDanglingArgs() []string {
 	return []string{"image", "prune", "-f", "--filter", "label=" + driftHashLabel}
 }
 
 // PruneDangling reclaims the dangling images a rebuild or retag leaves behind
-// and prints the space freed. Best-effort: a failure only warns.
+// and prints the space freed. A failure only warns.
 func PruneDangling(ctx context.Context, e *engine.Engine) {
 	out, err := e.Output(ctx, pruneDanglingArgs()...)
 	if err != nil {
