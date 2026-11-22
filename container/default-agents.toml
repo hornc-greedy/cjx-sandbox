@@ -45,6 +45,8 @@ allow_hosts = [
   volume = "claude-local"
   local_ports = [11434]
   env = { ANTHROPIC_BASE_URL = "http://localhost:11434", ANTHROPIC_AUTH_TOKEN = "ollama", ANTHROPIC_API_KEY = "" }
+  # Claude Code's /model lists only Anthropic's models, so cjx asks for one at start.
+  model_flag = "--model"
 
 [[agent]]
 name = "pi.dev"

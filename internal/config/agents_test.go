@@ -457,7 +457,8 @@ func TestLoadAgentsHasClaudeLocalMode(t *testing.T) {
 		for _, m := range a.Modes {
 			if a.Name == "claude" && m.Name == "Local" {
 				if !slices.Equal(m.LocalPorts, []int{11434}) ||
-					m.Env["ANTHROPIC_BASE_URL"] != "http://localhost:11434" {
+					m.Env["ANTHROPIC_BASE_URL"] != "http://localhost:11434" ||
+					m.ModelFlag != "--model" {
 					t.Errorf("claude Local mode = %+v", m)
 				}
 				return

@@ -7,9 +7,10 @@ home volume - every later run starts signed in.
 it. `/login` inside Claude repeats it whenever you want.
 
 **Claude Code with local models** is the mode *Local models*. It talks to your
-Ollama through Ollama's Anthropic-compatible API and needs no sign-in. Pick a
-model with `/model <name>`, using a name `ollama list` shows. Ollama's docs
-advise a context of at least 64k tokens for Claude Code.
+Ollama through Ollama's Anthropic-compatible API and needs no sign-in. The first
+`cjx run` lists the models your Ollama has and starts Claude Code with the one you
+pick. `cjx run --select` picks again. Ollama's docs advise a context of at least
+64k tokens for Claude Code.
 
 **Claude Code with a token** is the mode *Anthropic token (claude setup-token)*.
 It keeps the login out of the sandbox. The agent only holds a placeholder, and
