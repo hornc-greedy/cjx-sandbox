@@ -2,6 +2,7 @@ package main
 
 import (
 	"errors"
+	"fmt"
 	"maps"
 	"os"
 	"slices"
@@ -324,10 +325,7 @@ func takesDirectory(f *pflag.Flag) bool {
 
 // pad pads s with spaces to width. huh prints a tab verbatim.
 func pad(s string, width int) string {
-	for len(s) < width {
-		s += " "
-	}
-	return s
+	return fmt.Sprintf("%-*s", width, s)
 }
 
 func nameWidth(cmds []*cobra.Command) int {
