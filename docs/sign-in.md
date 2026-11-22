@@ -60,3 +60,7 @@ The modes *Anthropic API key*, *OpenAI API key* and *OpenRouter API key* keep th
 key out of the sandbox. cjx asks for it on the first run, and the firewall adds
 it on the way to the API, see [Add a credential](customize.md#add-a-credential).
 OpenRouter serves most open-weight models, such as Llama, Qwen and DeepSeek.
+
+The mode *Local models* needs no sign-in. Start Ollama or LM Studio on your
+machine as usual, and OpenCode lists their models under `/models`. The servers
+stay bound to 127.0.0.1, see [Reach local model servers](customize.md#reach-local-model-servers).

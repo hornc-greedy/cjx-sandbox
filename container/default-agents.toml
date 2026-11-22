@@ -109,6 +109,14 @@ allow_hosts = [
   volume = "opencode-copilot"
   allow_hosts = ["github.com", "api.github.com", "*.githubcopilot.com"]
 
+  # Ollama and LM Studio on the user's machine, which OpenCode finds on their
+  # usual ports at 127.0.0.1.
+  [[agent.mode]]
+  name = "Local"
+  display = "Local models"
+  volume = "opencode-local"
+  local_ports = [11434, 1234]
+
   # Keys the firewall adds on the way to the API. The agent only holds a
   # placeholder.
   [[agent.mode]]

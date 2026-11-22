@@ -388,7 +388,8 @@ func TestKnownVolumes(t *testing.T) {
 }
 
 // OpenCode connects a provider itself, so its Connect mode reaches the API hosts
-// of the common providers and its Copilot mode those of GitHub Copilot.
+// of the common providers and its Copilot mode those of GitHub Copilot. Its Local
+// mode reaches the model servers on the user's machine.
 func TestLoadAgentsHasOpenCode(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 	agents, err := LoadAgents()
@@ -400,12 +401,17 @@ func TestLoadAgentsHasOpenCode(t *testing.T) {
 			continue
 		}
 		hosts := map[string][]string{}
+		ports := map[string][]int{}
 		for _, m := range a.Modes {
 			hosts[m.Name] = m.AllowHosts
+			ports[m.Name] = m.LocalPorts
 		}
 		if !slices.Contains(hosts["Connect"], "api.anthropic.com") ||
 			!slices.Contains(hosts["Copilot"], "*.githubcopilot.com") {
 			t.Fatalf("opencode lacks the Connect or Copilot mode: %+v", a.Modes)
+		}
+		if !slices.Equal(ports["Local"], []int{11434, 1234}) {
+			t.Errorf("opencode's Local mode reaches %v, want Ollama and LM Studio", ports["Local"])
 		}
 		return
 	}
