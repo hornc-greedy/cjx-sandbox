@@ -74,23 +74,6 @@ func TestCommandArgs(t *testing.T) {
 	}
 }
 
-// A flag the command cannot run without has to be asked; an optional one must
-// not be, because the menu has no list of answers for it.
-func TestRequiredFlagsAreDetected(t *testing.T) {
-	cmd := &cobra.Command{Use: "migrate", Run: func(*cobra.Command, []string) {}}
-	cmd.Flags().String("to", "", "engine to copy into")
-	cmd.Flags().String("from", "", "engine to copy out of")
-	if err := cmd.MarkFlagRequired("to"); err != nil {
-		t.Fatal(err)
-	}
-	if !isRequired(cmd.Flags().Lookup("to")) {
-		t.Error("--to is required and was not detected")
-	}
-	if isRequired(cmd.Flags().Lookup("from")) {
-		t.Error("--from is optional and was treated as required")
-	}
-}
-
 // The menu comes back after a command unless the command took over the terminal
 // or replaced the binary underneath it.
 func TestOnlyRunAndInstallEndTheMenu(t *testing.T) {
@@ -273,25 +256,5 @@ func TestMenuEngineListsWhatIsInstalled(t *testing.T) {
 	t.Setenv("PATH", t.TempDir())
 	if empty := newMenu(); empty.engine != "" {
 		t.Errorf("with no runtime the menu names %q", empty.engine)
-	}
-}
-
-// The menu asks for --to with a list, so the engine names are annotations the
-// command carries rather than something the menu knows about migrate.
-func TestMigrateOffersBothEnginesAsChoices(t *testing.T) {
-	got := migrateCmd().Flags().Lookup("to").Annotations[flagChoices]
-	want := []string{engine.Podman, engine.Docker}
-	if !slices.Equal(got, want) {
-		t.Errorf("--to choices = %v, want %v", got, want)
-	}
-}
-
-// Migrating into the engine you are already on is the rarer half, so the other
-// one is the line under the cursor.
-func TestOtherFirstLeadsWithTheEngineNotInUse(t *testing.T) {
-	got := otherFirst([]string{engine.Podman, engine.Docker}, engine.Podman)
-	want := []string{engine.Docker, engine.Podman}
-	if !slices.Equal(got, want) {
-		t.Errorf("otherFirst = %v, want %v", got, want)
 	}
 }

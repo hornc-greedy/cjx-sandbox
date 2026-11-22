@@ -50,7 +50,7 @@ Dependabot proposes updates to the Go modules, the GitHub Actions and the pre-co
 ## Source layout
 
 ```
-cmd/cjx/            one file per command (main, install, run, config, migrate, export, import, update, prune, status, uninstall) plus menu.go, the menu bare `cjx` opens, and sandbox.go, which assembles the agent container invocation
+cmd/cjx/            one file per command (main, install, run, config, export, import, update, prune, status, uninstall) plus menu.go, the menu bare `cjx` opens, and sandbox.go, which assembles the agent container invocation
 internal/config/    paths, built-in and local agents, allowlist, remembered selection
 internal/engine/    the container runtime cjx drives
 internal/image/     the four image layers and their drift hashes

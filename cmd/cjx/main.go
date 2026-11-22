@@ -41,7 +41,7 @@ func newRoot() *cobra.Command {
 	root.PersistentFlags().String("engine", os.Getenv("CJX_ENGINE"),
 		"container runtime to use: `podman|docker` (default: podman if installed)")
 	root.AddCommand(runCmd(), statusCmd(), configCmd(), updateCmd(),
-		pruneCmd(), migrateCmd(), exportCmd(), importCmd(), uninstallCmd(), installCmd())
+		pruneCmd(), exportCmd(), importCmd(), uninstallCmd(), installCmd())
 	return root
 }
 

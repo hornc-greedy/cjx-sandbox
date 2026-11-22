@@ -27,19 +27,8 @@ remembers it: the next run uses that engine too, until you pick the other one
 or name one with `--engine` or `CJX_ENGINE`, which both still win.
 
 **A run brings its home along.** Starting an agent on an engine that has no home
-volume for it yet, while the other engine does, copies that volume over first -
-the same tar stream `cjx migrate` uses, for this one volume. So the agent is
-signed in on both sides, whichever way you switch.
-
-**`cjx migrate --to <engine>` carries your login across.** It lists the home
-volumes of the engine that is not `--to` and copies the ticked ones into `--to`.
-A volume the target already has is replaced after you confirm, and the source
-volumes are never touched. From then on the two copies are independent, so a
-login you renew under one engine reaches the other only with another `migrate`.
-
-```bash
-cjx migrate --to docker    # or: cjx migrate --to podman
-```
+volume for it yet, while the other engine does, copies that volume over first.
+So the agent is signed in on both sides, whichever way you switch.
 
 **`cjx export` and `cjx import` move a volume through a file**, to another
 machine or into a backup:

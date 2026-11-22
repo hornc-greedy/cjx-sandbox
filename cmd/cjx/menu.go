@@ -108,7 +108,7 @@ func (m *menu) choose(root *cobra.Command) ([]string, *cobra.Command, error) {
 		if err != nil {
 			return nil, nil, err
 		}
-		picked, values, err := askFlags(cmd, m.engine)
+		picked, values, err := askFlags(cmd)
 		if errors.Is(err, ui.ErrAborted) {
 			continue
 		}
@@ -149,31 +149,17 @@ func offered(root *cobra.Command) []*cobra.Command {
 	return cmds
 }
 
-// askFlags offers the command's switches as a checklist and asks for each
-// required flag. It leaves out optional flags that take a value, since a menu
-// has no list of answers for them.
-func askFlags(cmd *cobra.Command, current string) (
-	picked []string, values map[string][]string, err error,
-) {
-	var flags, required []*pflag.Flag
+// askFlags offers the command's switches as a checklist. It leaves out flags
+// that take a value, since a menu has no list of answers for them.
+func askFlags(cmd *cobra.Command) (picked []string, values map[string][]string, err error) {
+	var flags []*pflag.Flag
 	cmd.LocalFlags().VisitAll(func(f *pflag.Flag) {
-		switch {
-		case f.Name == "help":
-		case takesDirectory(f), f.Value.Type() == "bool":
+		if f.Name != "help" && (takesDirectory(f) || f.Value.Type() == "bool") {
 			flags = append(flags, f)
-		case isRequired(f):
-			required = append(required, f)
 		}
 	})
 
 	values = map[string][]string{}
-	for _, f := range required {
-		v, err := askRequired(f, current)
-		if err != nil {
-			return nil, nil, err
-		}
-		values[f.Name] = []string{v}
-	}
 	if len(flags) == 0 {
 		return nil, values, nil
 	}
@@ -280,43 +266,6 @@ func dirActions(f *pflag.Flag, values map[string][]string) []string {
 	return append(out, "back")
 }
 
-// flagChoices names the annotation a command sets when its flag takes one of a
-// fixed set of values.
-const flagChoices = "cjx_choices"
-
-// askRequired asks for the value of a required flag, from a list if it has
-// fixed choices.
-func askRequired(f *pflag.Flag, current string) (string, error) {
-	_, usage := pflag.UnquoteUsage(f)
-	choices := f.Annotations[flagChoices]
-	if len(choices) == 0 {
-		return ui.Ask(usage, f.DefValue, ui.NonEmpty("a value for --"+f.Name))
-	}
-	choices = otherFirst(choices, current)
-	i, err := ui.Pick(usage, choices)
-	if err != nil {
-		return "", err
-	}
-	return choices[i], nil
-}
-
-// otherFirst moves current to the end. Copying into the engine already in use
-// is the rarer choice.
-func otherFirst(choices []string, current string) []string {
-	out := make([]string, 0, len(choices))
-	for _, c := range choices {
-		if c != current {
-			out = append(out, c)
-		}
-	}
-	for _, c := range choices {
-		if c == current {
-			out = append(out, c)
-		}
-	}
-	return out
-}
-
 // takesDirectory reports whether the flag was marked with MarkFlagDirname.
 func takesDirectory(f *pflag.Flag) bool {
 	_, ok := f.Annotations[cobra.BashCompSubdirsInDir]
@@ -336,12 +285,6 @@ func nameWidth(cmds []*cobra.Command) int {
 		}
 	}
 	return w
-}
-
-// isRequired reports whether the flag was marked with MarkFlagRequired.
-func isRequired(f *pflag.Flag) bool {
-	return len(f.Annotations[cobra.BashCompOneRequiredFlag]) > 0 &&
-		f.Annotations[cobra.BashCompOneRequiredFlag][0] == "true"
 }
 
 // commandArgs returns the command line for the chosen switches and values.

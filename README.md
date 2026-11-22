@@ -17,7 +17,6 @@ $ cjx
 ┃   config     View and edit the files under ~/.config/cjx
 ┃   update     Pull base images and rebuild the sandbox images
 ┃   prune      Remove images and offer to remove volumes that no agent maps to any more
-┃   migrate    Copy the agent home volumes into the other container engine
 ┃   export     Write an agent's home volume to an archive
 ┃   import     Restore an agent's home volume from an archive
 ┃   uninstall  Remove the sandbox images, sessions, and (optionally) your saved agent data
@@ -158,7 +157,6 @@ installed, and cjx remembers the choice for later runs. Redirected or in CI,
 | `cjx prune` | Remove per-agent images no agent maps to any more, then offer to remove home volumes nothing maps to either. |
 | `cjx status` | Show whether base/firewall/per-agent images exist, list home-volumes and running sessions. |
 | `cjx config` | Interactive menu for the allowlist, MCP servers and stored credentials, plus a view of the configuration cjx would load. |
-| `cjx migrate --to <engine>` | Copy home volumes into the other engine so you keep your login when you switch; asks which ones. |
 | `cjx export [volume]` | Write one agent home volume to a `.tar.gz` archive; with no argument it asks which volume. |
 | `cjx import [archive]` | Restore a home volume from such an archive, asking first when the volume is already there. |
 | `cjx uninstall` | First lets you tick which of cache-dir / volumes / config to delete as well, then removes session containers, networks, images and `~/.local/bin/cjx`. |
