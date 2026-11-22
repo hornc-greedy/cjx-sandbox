@@ -44,9 +44,12 @@ allow_hosts = [
   display = "Local models"
   volume = "claude-local"
   local_ports = [11434]
-  env = { ANTHROPIC_BASE_URL = "http://localhost:11434", ANTHROPIC_AUTH_TOKEN = "ollama", ANTHROPIC_API_KEY = "" }
+  env = { ANTHROPIC_BASE_URL = "http://localhost:11434", ANTHROPIC_AUTH_TOKEN = "ollama", ANTHROPIC_API_KEY = "", CLAUDE_CODE_MAX_CONTEXT_TOKENS = "65536" }
   # Claude Code's /model lists only Anthropic's models, so cjx asks for one at start.
   model_flag = "--model"
+  # Claude Code assumes 1M tokens for a model it does not know. 65536 is the
+  # context Ollama advises for it, and the host's value wins for any other.
+  host_env = ["CLAUDE_CODE_MAX_CONTEXT_TOKENS"]
 
 [[agent]]
 name = "pi.dev"

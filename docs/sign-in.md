@@ -10,7 +10,10 @@ it. `/login` inside Claude repeats it whenever you want.
 Ollama through Ollama's Anthropic-compatible API and needs no sign-in. The first
 `cjx run` lists the models your Ollama has and starts Claude Code with the one you
 pick. `cjx run --select` picks again. Ollama's docs advise a context of at least
-64k tokens for Claude Code.
+64k tokens for Claude Code, so set `OLLAMA_CONTEXT_LENGTH=65536` for Ollama. cjx
+tells Claude Code the same size with `CLAUDE_CODE_MAX_CONTEXT_TOKENS`, since
+Claude Code assumes 1M tokens for a model it does not know. With another size in
+Ollama, export `CLAUDE_CODE_MAX_CONTEXT_TOKENS` with that size before `cjx run`.
 
 **Claude Code with a token** is the mode *Anthropic token (claude setup-token)*.
 It keeps the login out of the sandbox. The agent only holds a placeholder, and
