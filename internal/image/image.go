@@ -42,62 +42,44 @@ func UserTag(a config.Agent) string {
 
 // BuildBase builds the image every agent layer starts from.
 func BuildBase(ctx context.Context, e *engine.Engine, extraArgs ...string) error {
-	tmp, err := os.MkdirTemp("", "cjx-build-base-*")
-	if err != nil {
-		return err
-	}
-	defer func() { _ = os.RemoveAll(tmp) }()
-
-	if err := os.CopyFS(tmp, container.BaseFS); err != nil {
-		return err
-	}
-
-	hash, err := embeddedDriftHash(container.BaseFS)
-	if err != nil {
-		return err
-	}
-	args := e.BuildArgs(engine.Build{
-		Tag:           Base,
-		Label:         driftHashLabel + "=" + hash,
-		Containerfile: filepath.Join(tmp, "Containerfile"),
-		Context:       tmp,
-		Extra:         extraArgs,
-	})
-	if err := e.Run(ctx, args...); err != nil {
-		return err
-	}
-	fmt.Printf("Built image %s\n", Base)
-	return nil
+	return buildEmbedded(ctx, e, Base, container.BaseFS, ".", extraArgs)
 }
 
 // BuildFirewall builds the Squid image the per-session firewall runs.
 func BuildFirewall(ctx context.Context, e *engine.Engine, extraArgs ...string) error {
-	tmp, err := os.MkdirTemp("", "cjx-build-fw-*")
+	return buildEmbedded(ctx, e, Firewall, container.FirewallFS, "firewall", extraArgs)
+}
+
+// buildEmbedded builds tag from a build context embedded in the binary. dir is
+// the directory in fsys that holds the Containerfile.
+func buildEmbedded(
+	ctx context.Context, e *engine.Engine, tag string, fsys fs.FS, dir string, extraArgs []string,
+) error {
+	tmp, err := os.MkdirTemp("", "cjx-build-*")
 	if err != nil {
 		return err
 	}
 	defer func() { _ = os.RemoveAll(tmp) }()
 
-	if err := os.CopyFS(tmp, container.FirewallFS); err != nil {
+	if err := os.CopyFS(tmp, fsys); err != nil {
 		return err
 	}
-
-	hash, err := embeddedDriftHash(container.FirewallFS)
+	hash, err := embeddedDriftHash(fsys)
 	if err != nil {
 		return err
 	}
-	fwCtx := filepath.Join(tmp, "firewall")
+	buildCtx := filepath.Join(tmp, dir)
 	args := e.BuildArgs(engine.Build{
-		Tag:           Firewall,
+		Tag:           tag,
 		Label:         driftHashLabel + "=" + hash,
-		Containerfile: filepath.Join(fwCtx, "Containerfile"),
-		Context:       fwCtx,
+		Containerfile: filepath.Join(buildCtx, "Containerfile"),
+		Context:       buildCtx,
 		Extra:         extraArgs,
 	})
 	if err := e.Run(ctx, args...); err != nil {
 		return err
 	}
-	fmt.Printf("Built image %s\n", Firewall)
+	fmt.Printf("Built image %s\n", tag)
 	return nil
 }
 
