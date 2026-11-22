@@ -56,6 +56,7 @@ type Mode struct {
 	LocalPorts  []int             `toml:"local_ports"` // model servers on the user's loopback
 	Env         map[string]string `toml:"env"`         // variables the agent gets in this mode
 	Args        []string          `toml:"args"`        // arguments after the agent's binary
+	ModelFlag   string            `toml:"model_flag"`  // flag that hands over the chosen local model
 }
 
 // A Credential maps to one [[agent.mode.credential]] block. It is a secret the
@@ -239,6 +240,11 @@ func validateAgents(agents []Agent) error {
 			}
 			if err := validateLocalPorts(a, m); err != nil {
 				return err
+			}
+			// The models to choose from come from the first local port.
+			if m.ModelFlag != "" && (len(m.LocalPorts) == 0 || !strings.HasPrefix(m.ModelFlag, "-")) {
+				return fmt.Errorf("agent %q mode %q: model_flag needs local_ports and a leading -",
+					a.Name, m.Name)
 			}
 			for name := range m.Env {
 				if !envRE.MatchString(name) {

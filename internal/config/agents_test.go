@@ -631,6 +631,22 @@ binary = "acme"
 	}
 }
 
+func TestValidateModelFlag(t *testing.T) {
+	agent := func(flag string, ports ...int) []Agent {
+		return []Agent{{Name: "a", Modes: []Mode{{
+			Name: "m", Volume: "v", ModelFlag: flag, LocalPorts: ports,
+		}}}}
+	}
+	if err := validateAgents(agent("-m", 11434)); err != nil {
+		t.Errorf("a valid model flag was rejected: %v", err)
+	}
+	for _, agents := range [][]Agent{agent("-m"), agent("m", 11434)} {
+		if err := validateAgents(agents); err == nil || !strings.Contains(err.Error(), "model_flag") {
+			t.Errorf("%+v: %v", agents[0].Modes[0], err)
+		}
+	}
+}
+
 func TestValidateLocalPorts(t *testing.T) {
 	agent := func(ports ...int) []Agent {
 		return []Agent{{Name: "a", Modes: []Mode{{Name: "m", Volume: "v", LocalPorts: ports}}}}
