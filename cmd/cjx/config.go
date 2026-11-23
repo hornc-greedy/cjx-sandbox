@@ -28,6 +28,10 @@ func configMenu() error {
 	if err != nil {
 		return err
 	}
+	defaults, err := config.LoadDefaults()
+	if err != nil {
+		return err
+	}
 	for {
 		hosts, err := config.AllowlistHosts()
 		if err != nil {
@@ -56,7 +60,7 @@ func configMenu() error {
 		case 2:
 			err = credentialsMenu(creds)
 		case 3:
-			err = ui.Note("Configuration", configSummary(agents, hosts, servers))
+			err = ui.Note("Configuration", configSummary(agents, defaults, hosts, servers))
 		case 4:
 			return nil
 		}
@@ -200,12 +204,18 @@ func mcpRemove(names []string) error {
 
 // configSummary describes what cjx would load right now, across all sources.
 func configSummary(
-	agents []config.Agent, hosts []string, servers map[string]config.MCPServer,
+	agents []config.Agent, d config.Defaults, hosts []string, servers map[string]config.MCPServer,
 ) string {
 	const indent = "             "
 	lines := []string{
 		"Config dir   " + config.Path(),
 		"Cache dir    " + config.CacheDir(),
+		"",
+		"Settings     " + describePath(config.Path(config.SettingsFile)) + " (edit by hand)",
+		indent + fmt.Sprintf("vm %t, clone %t", d.VM, d.Clone),
+		indent + fmt.Sprintf("cpus %d, memory %s, pids %d, shm_size %s, tmp_size %s",
+			d.CPUs, d.Memory, d.PIDs, d.ShmSize, d.TmpSize),
+		indent + "a mode or agent that sets cpus, memory or pids wins",
 		"",
 		"Agents       built in, plus " + describePath(config.Path(config.LocalAgentsFile)) +
 			" (edit by hand)",

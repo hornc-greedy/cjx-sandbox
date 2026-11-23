@@ -16,11 +16,14 @@ func TestConfigSummary(t *testing.T) {
 	}
 	summary := configSummary(
 		agents,
+		config.Defaults{VM: true, Limits: config.Limits{CPUs: 4, Memory: "8g", PIDs: 512, ShmSize: "1g", TmpSize: "2g"}},
 		[]string{"registry.npmjs.org"},
 		map[string]config.MCPServer{"playwright": {Command: "npx"}},
 	)
 	for _, want := range []string{
 		"Config dir   ", "Cache dir    ",
+		"Settings     ", "settings.toml (not created yet) (edit by hand)",
+		"vm true, clone false", "cpus 4, memory 8g, pids 512, shm_size 1g, tmp_size 2g",
 		"Agents       built in, plus ", "agents.local.toml", "(edit by hand)",
 		// nothing has been seeded in this temp HOME, and the summary must say so
 		"(not created yet)",
