@@ -15,6 +15,7 @@ import (
 	"github.com/hornc-greedy/cjx-sandbox/internal/config"
 	"github.com/hornc-greedy/cjx-sandbox/internal/engine"
 	"github.com/hornc-greedy/cjx-sandbox/internal/image"
+	"github.com/hornc-greedy/cjx-sandbox/internal/ui"
 
 	"github.com/gofrs/flock"
 )
@@ -104,7 +105,43 @@ func prepareClone(ctx context.Context, e *engine.Engine, a config.Agent, src clo
 	if err := engine.AddWorktree(ctx, e, volume, image.Base, c); err != nil {
 		return workClone{}, err
 	}
+	if err := setRemote(ctx, src.Root, remoteName(a.Name), "cjx::"+volume); err != nil {
+		return workClone{}, err
+	}
+	if _, err := exec.LookPath(gitRemoteHelper); err != nil {
+		ui.Warnf("warning: git fetch %s needs %s, which cjx install adds\n", remoteName(a.Name), gitRemoteHelper)
+	}
 	return workClone{Volume: volume, Worktree: c.Dir, lock: lock}, nil
+}
+
+// remoteName names the remote in the host repository that fetches from the
+// clone of agent.
+func remoteName(agent string) string { return "cjx-" + agent }
+
+// setRemote points the remote name in the repository at root to url and adds
+// it when it is missing. Tags the agent makes stay out of a fetch. git remote
+// get-url exits with status 2 for a remote that does not exist.
+func setRemote(ctx context.Context, root, name, url string) error {
+	current, err := gitOutput(ctx, "-C", root, "remote", "get-url", name)
+	var exit *exec.ExitError
+	if errors.As(err, &exit) && exit.ExitCode() == 2 {
+		if _, err := gitOutput(ctx, "-C", root, "remote", "add", "--no-tags", name, url); err != nil {
+			return fmt.Errorf("add the remote %s: %w", name, err)
+		}
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("read the remote %s: %w", name, err)
+	}
+	if current != url {
+		if _, err := gitOutput(ctx, "-C", root, "remote", "set-url", name, url); err != nil {
+			return fmt.Errorf("point the remote %s at %s: %w", name, url, err)
+		}
+	}
+	if _, err := gitOutput(ctx, "-C", root, "config", "remote."+name+".tagOpt", "--no-tags"); err != nil {
+		return fmt.Errorf("keep tags of %s out: %w", name, err)
+	}
+	return nil
 }
 
 // sessionCheckout returns the worktree of a session, the host's branch in the

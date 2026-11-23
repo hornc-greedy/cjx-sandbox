@@ -136,6 +136,95 @@ func TestValidateBranchNameRefusesAnInvalidName(t *testing.T) {
 	}
 }
 
+// newRepo creates an empty repository and returns its path. It skips the test
+// without git.
+func newRepo(t *testing.T) string {
+	t.Helper()
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("no git")
+	}
+	repo := t.TempDir()
+	if out, err := exec.Command("git", "init", "--quiet", repo).CombinedOutput(); err != nil {
+		t.Fatalf("git init: %v\n%s", err, out)
+	}
+	return repo
+}
+
+// gitValue returns one setting of the repository at repo.
+func gitValue(t *testing.T, repo, key string) string {
+	t.Helper()
+	out, err := exec.Command("git", "-C", repo, "config", key).Output()
+	if err != nil {
+		t.Fatalf("git config %s: %v", key, err)
+	}
+	return strings.TrimSpace(string(out))
+}
+
+// The first start adds the remote, and tags stay out of a fetch from it.
+func TestSetRemoteAddsTheRemote(t *testing.T) {
+	repo := newRepo(t)
+	if err := setRemote(t.Context(), repo, "cjx-claude", "cjx::cjx-work-claude-x"); err != nil {
+		t.Fatal(err)
+	}
+	if got := gitValue(t, repo, "remote.cjx-claude.url"); got != "cjx::cjx-work-claude-x" {
+		t.Errorf("remote.cjx-claude.url = %q, want cjx::cjx-work-claude-x", got)
+	}
+	if got := gitValue(t, repo, "remote.cjx-claude.tagOpt"); got != "--no-tags" {
+		t.Errorf("remote.cjx-claude.tagOpt = %q, want --no-tags", got)
+	}
+}
+
+// A remote that points elsewhere is pointed back at the clone, tags included.
+func TestSetRemoteCorrectsTheURL(t *testing.T) {
+	repo := newRepo(t)
+	if out, err := exec.Command("git", "-C", repo, "remote", "add", "cjx-claude", "cjx::old").CombinedOutput(); err != nil {
+		t.Fatalf("git remote add: %v\n%s", err, out)
+	}
+	if err := setRemote(t.Context(), repo, "cjx-claude", "cjx::cjx-work-claude-x"); err != nil {
+		t.Fatal(err)
+	}
+	if got := gitValue(t, repo, "remote.cjx-claude.url"); got != "cjx::cjx-work-claude-x" {
+		t.Errorf("remote.cjx-claude.url = %q, want cjx::cjx-work-claude-x", got)
+	}
+	if got := gitValue(t, repo, "remote.cjx-claude.tagOpt"); got != "--no-tags" {
+		t.Errorf("remote.cjx-claude.tagOpt = %q, want --no-tags", got)
+	}
+}
+
+// A remote added by hand with the right URL also keeps the agent's tags out.
+func TestSetRemoteKeepsTagsOutOfAHandMadeRemote(t *testing.T) {
+	repo := newRepo(t)
+	if out, err := exec.Command("git", "-C", repo, "remote", "add", "cjx-claude", "cjx::cjx-work-claude-x").CombinedOutput(); err != nil {
+		t.Fatalf("git remote add: %v\n%s", err, out)
+	}
+	if err := setRemote(t.Context(), repo, "cjx-claude", "cjx::cjx-work-claude-x"); err != nil {
+		t.Fatal(err)
+	}
+	if got := gitValue(t, repo, "remote.cjx-claude.tagOpt"); got != "--no-tags" {
+		t.Errorf("remote.cjx-claude.tagOpt = %q, want --no-tags", got)
+	}
+}
+
+// A later start finds the remote as it left it and changes nothing.
+func TestSetRemoteKeepsARemoteThatFits(t *testing.T) {
+	repo := newRepo(t)
+	for range 2 {
+		if err := setRemote(t.Context(), repo, "cjx-claude", "cjx::cjx-work-claude-x"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	out, err := exec.Command("git", "-C", repo, "config", "--get-regexp", `^remote\.cjx-claude\.`).Output()
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := "remote.cjx-claude.url cjx::cjx-work-claude-x\n" +
+		"remote.cjx-claude.fetch +refs/heads/*:refs/remotes/cjx-claude/*\n" +
+		"remote.cjx-claude.tagopt --no-tags\n"
+	if string(out) != want {
+		t.Errorf("remote config after two starts =\n%s\nwant\n%s", out, want)
+	}
+}
+
 // --clone refuses a directory that is no Git repository.
 func TestFindCloneSourceRefusesAPlainDirectory(t *testing.T) {
 	plain := t.TempDir()
