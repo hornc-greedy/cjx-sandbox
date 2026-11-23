@@ -76,14 +76,15 @@ type Limits struct {
 	TmpSize string `toml:"tmp_size"`
 }
 
-// Resolve folds mode over agent over the defaults.
-func Resolve(a Agent, m Mode, d Limits) Limits {
+// Resolve folds the run's own limits over mode over agent over the defaults.
+// A zero value in run leaves the limit to the others.
+func Resolve(run Limits, a Agent, m Mode, d Limits) Limits {
 	return Limits{
-		CPUs:    cmp.Or(m.CPUs, a.CPUs, d.CPUs),
-		Memory:  cmp.Or(m.Memory, a.Memory, d.Memory),
-		PIDs:    cmp.Or(m.PIDs, a.PIDs, d.PIDs),
-		ShmSize: d.ShmSize,
-		TmpSize: d.TmpSize,
+		CPUs:    cmp.Or(run.CPUs, m.CPUs, a.CPUs, d.CPUs),
+		Memory:  cmp.Or(run.Memory, m.Memory, a.Memory, d.Memory),
+		PIDs:    cmp.Or(run.PIDs, m.PIDs, a.PIDs, d.PIDs),
+		ShmSize: cmp.Or(run.ShmSize, d.ShmSize),
+		TmpSize: cmp.Or(run.TmpSize, d.TmpSize),
 	}
 }
 

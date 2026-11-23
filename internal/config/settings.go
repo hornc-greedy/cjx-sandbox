@@ -44,14 +44,14 @@ func LoadDefaults() (Defaults, error) {
 	if err := refuseUnknownKeys(path, md); err != nil {
 		return Defaults{}, err
 	}
-	if err := d.validate(); err != nil {
+	if err := d.Validate(); err != nil {
 		return Defaults{}, fmt.Errorf("%s: %w", path, err)
 	}
 	return d, nil
 }
 
-// validate refuses a value that would remove a limit instead of setting one.
-func (l Limits) validate() error {
+// Validate refuses a value that would remove a limit instead of setting one.
+func (l Limits) Validate() error {
 	if l.CPUs < 1 {
 		return fmt.Errorf("cpus = %d, want 1 or more", l.CPUs)
 	}

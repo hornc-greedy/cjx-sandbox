@@ -15,6 +15,7 @@ import (
 	"github.com/hornc-greedy/cjx-sandbox/internal/ui"
 
 	"github.com/spf13/cobra"
+	"github.com/spf13/pflag"
 )
 
 func runCmd() *cobra.Command {
@@ -30,6 +31,9 @@ func runCmd() *cobra.Command {
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if defaultsErr != nil {
 				return defaultsErr
+			}
+			if err := checkLimitFlags(cmd.Flags(), opts.limits, defaults.Limits); err != nil {
+				return err
 			}
 			arg := ""
 			if len(args) == 1 {
@@ -60,7 +64,43 @@ func runCmd() *cobra.Command {
 		"Mount an extra host `directory` into the sandbox at the same path (repeatable)")
 	// The menu reads this mark too.
 	_ = cmd.MarkFlagDirname("add-dir")
+
+	const otherwise = " (default: the mode, the agent or settings.toml)"
+	cmd.Flags().IntVar(&opts.limits.CPUs, "cpus", 0,
+		"CPUs the agent may use, vCPUs of the VM with --vm"+otherwise)
+	cmd.Flags().StringVar(&opts.limits.Memory, "memory", "",
+		"Memory the agent may use, such as 8g, the RAM of the VM with --vm"+otherwise)
+	cmd.Flags().IntVar(&opts.limits.PIDs, "pids-limit", 0,
+		"Processes and threads the agent may start"+otherwise)
+	cmd.Flags().StringVar(&opts.limits.ShmSize, "shm-size", "",
+		"Size of /dev/shm, such as 1g (default: settings.toml)")
+	cmd.Flags().StringVar(&opts.limits.TmpSize, "tmp-size", "",
+		"Size of /tmp, which counts toward --memory, such as 2g (default: settings.toml)")
 	return cmd
+}
+
+// checkLimitFlags refuses a limit flag whose value would remove the limit. The
+// flags left out take their value from d, which is already valid.
+func checkLimitFlags(fs *pflag.FlagSet, set, d config.Limits) error {
+	if fs.Changed("cpus") {
+		d.CPUs = set.CPUs
+	}
+	if fs.Changed("memory") {
+		d.Memory = set.Memory
+	}
+	if fs.Changed("pids-limit") {
+		d.PIDs = set.PIDs
+	}
+	if fs.Changed("shm-size") {
+		d.ShmSize = set.ShmSize
+	}
+	if fs.Changed("tmp-size") {
+		d.TmpSize = set.TmpSize
+	}
+	if err := d.Validate(); err != nil {
+		return fmt.Errorf("limit flags: %w", err)
+	}
+	return nil
 }
 
 type runOpts struct {
@@ -71,7 +111,8 @@ type runOpts struct {
 	noFirewall bool
 	vm         bool
 	selectMenu bool
-	addDirs    []string // extra host dirs, mounted at the same absolute path
+	addDirs    []string      // extra host dirs, mounted at the same absolute path
+	limits     config.Limits // the limits the flags set, zero where they set none
 }
 
 func runAgent(ctx context.Context, e *engine.Engine, arg string, opts runOpts) error {
@@ -189,7 +230,7 @@ func runSandbox(ctx context.Context, e *engine.Engine, arg string, opts runOpts)
 	}
 
 	run := sandboxRun{
-		runOpts: opts, Agent: agent, Mode: mode, Limits: config.Resolve(agent, mode, defaults.Limits),
+		runOpts: opts, Agent: agent, Mode: mode, Limits: config.Resolve(opts.limits, agent, mode, defaults.Limits),
 		Workdir: cwd, MCPPath: mcp,
 		Clone: clone, GitEnv: identityEnv(src),
 		NetworkArgs: session.AgentNetworkArgs(),

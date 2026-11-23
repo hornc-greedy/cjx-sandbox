@@ -13,8 +13,47 @@ import (
 	"github.com/hornc-greedy/cjx-sandbox/internal/engine/enginetest"
 	"github.com/hornc-greedy/cjx-sandbox/internal/firewall"
 
+	"github.com/spf13/pflag"
 	"github.com/zalando/go-keyring"
 )
+
+// A limit flag that would remove the limit fails the run before it starts.
+func TestRunRefusesLimitFlagsWithoutALimit(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	for _, tc := range []struct {
+		name    string
+		args    []string
+		wantErr string
+	}{
+		{"no cpus", []string{"--cpus", "0"}, "limit flags: cpus = 0, want 1 or more"},
+		{"unlimited pids", []string{"--pids-limit", "-1"}, "limit flags: pids = -1, want 1 or more"},
+		{"memory without unit", []string{"--memory", "4096"}, `limit flags: memory = "4096", want`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			cmd := runCmd()
+			cmd.SetArgs(tc.args)
+			cmd.SilenceUsage, cmd.SilenceErrors = true, true
+			if err := cmd.Execute(); err == nil || !strings.HasPrefix(err.Error(), tc.wantErr) {
+				t.Errorf("cjx run %v = %v, want an error starting %q", tc.args, err, tc.wantErr)
+			}
+		})
+	}
+}
+
+// Limit flags that set a limit pass the check.
+func TestCheckLimitFlagsAcceptsLimits(t *testing.T) {
+	var set config.Limits
+	fs := pflag.NewFlagSet("run", pflag.ContinueOnError)
+	fs.IntVar(&set.CPUs, "cpus", 0, "")
+	fs.StringVar(&set.TmpSize, "tmp-size", "", "")
+	if err := fs.Parse([]string{"--cpus", "6", "--tmp-size", "2g"}); err != nil {
+		t.Fatal(err)
+	}
+	d := config.Limits{CPUs: 2, Memory: "4g", PIDs: 512, ShmSize: "512m", TmpSize: "512m"}
+	if err := checkLimitFlags(fs, set, d); err != nil {
+		t.Errorf("checkLimitFlags with --cpus 6 --tmp-size 2g = %v, want nil", err)
+	}
+}
 
 func TestAllowlistFor(t *testing.T) {
 	a := config.Agent{AllowHosts: []string{"a.example.com", "*.foo.com"}}

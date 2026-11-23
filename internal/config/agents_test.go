@@ -55,6 +55,7 @@ func TestResolve(t *testing.T) {
 	d := Limits{CPUs: 2, Memory: "4g", PIDs: 512, ShmSize: "1g", TmpSize: "2g"}
 	cases := []struct {
 		name string
+		run  Limits
 		a    Agent
 		m    Mode
 		want Limits
@@ -80,10 +81,17 @@ func TestResolve(t *testing.T) {
 			m:    Mode{Memory: "16g"},
 			want: Limits{CPUs: 4, Memory: "16g", PIDs: 512, ShmSize: "1g", TmpSize: "2g"},
 		},
+		{
+			name: "run flags override mode",
+			run:  Limits{CPUs: 6, PIDs: 4096, TmpSize: "3g"},
+			a:    Agent{CPUs: 4, Memory: "8g"},
+			m:    Mode{CPUs: 8, PIDs: 2048},
+			want: Limits{CPUs: 6, Memory: "8g", PIDs: 4096, ShmSize: "1g", TmpSize: "3g"},
+		},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			if got := Resolve(c.a, c.m, d); got != c.want {
+			if got := Resolve(c.run, c.a, c.m, d); got != c.want {
 				t.Errorf("resolve = %+v, want %+v", got, c.want)
 			}
 		})
