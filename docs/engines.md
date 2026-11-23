@@ -63,3 +63,35 @@ server on a port the system picks cannot be reached.
   the Podman machine. Install the package into the machine with
   `podman machine ssh sudo rpm-ostree install crun-krun`, then
   `podman machine stop && podman machine start`
+
+Without `crun-krun` a `--vm` run fails. It never starts a plain container in
+its place.
+
+### M1 and M2
+
+An M1 or M2 Mac cannot start a VM inside the Podman machine, so `--vm` does
+not work there. The Podman machine is then the one VM between the agent and
+macOS, and every session shares it. An agent that breaks out of its container
+reaches the other sessions, every volume with its logins, and what the machine
+mounts from the Mac. By default that is all of `/Users`, `/private` and
+`/var/folders`, writable, as
+[containers.conf](https://github.com/containers/container-libs/blob/main/common/docs/containers.conf.5.md)
+says under `volumes`.
+
+To narrow it down, give the machine only what cjx mounts:
+
+- `~/.config/cjx` and `~/Library/Caches/cjx`, which cjx itself mounts
+- the projects you start without `--clone`, and your `--add-dir` directories
+
+A clone needs no mount, so with `--clone` your projects can stay out of the
+machine. The mounts are set when the machine is created, so this takes a new
+machine. Save the logins with `cjx export` first, since the volumes live in the
+machine, and bring them back with `cjx import`:
+
+```bash
+podman machine rm
+podman machine init -v "$HOME/.config/cjx:$HOME/.config/cjx" \
+  -v "$HOME/Library/Caches/cjx:$HOME/Library/Caches/cjx" \
+  -v "$HOME/code:$HOME/code"
+podman machine start
+```
