@@ -73,7 +73,7 @@ Four image kinds, all `localhost/`-tagged (no registry pull):
 
 | Image | Built from | Rebuild trigger |
 |---|---|---|
-| `cjx-base:latest` | `container/Containerfile` - Debian + bubblewrap/curl/fd/git/jq/less/ripgrep/socat + Node.js 26 (NodeSource) + agent user (uid 1000) + Claude Code managed-settings at `/etc/claude-code/managed-settings.json` | Drift-Hash mismatch (embedded build context changed); `cjx update` also pulls a newer Debian |
+| `cjx-base:latest` | `container/Containerfile` - Debian + bubblewrap/curl/fd/git/jq/less/python3/ripgrep/socat + Node.js 26 (NodeSource) + agent user (uid 1000) + Claude Code managed-settings at `/etc/claude-code/managed-settings.json` | Drift-Hash mismatch (embedded build context changed); `cjx update` also pulls a newer Debian |
 | `cjx-firewall:latest` | `container/firewall/Containerfile` - Debian + Squid built with OpenSSL (`squid-openssl`) | Drift-Hash mismatch (embedded build context changed); `cjx update` also pulls a newer Debian |
 | `cjx-agent-<name>:latest` | Dynamically-generated Containerfile (FROM `cjx-base` + apt packages + agent install) | Drift-Hash mismatch (any of `Agent.Name`, `Binary`, `Install`, `Packages`, generated Containerfile, base-digest changed) |
 | `cjx-user-<name>:latest` | Tag-alias of `cjx-agent-<name>` unless the agent sets `mcp = true` and a `mcp-server/Containerfile` exists; then FROM `cjx-agent-<name>` wrapped with that Containerfile | Drift-Hash over the build-context tree + agent-image digest |
