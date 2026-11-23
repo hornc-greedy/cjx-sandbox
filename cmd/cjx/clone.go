@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"os"
 	"os/exec"
 	"path/filepath"
 	"regexp"
@@ -14,6 +15,8 @@ import (
 	"github.com/hornc-greedy/cjx-sandbox/internal/config"
 	"github.com/hornc-greedy/cjx-sandbox/internal/engine"
 	"github.com/hornc-greedy/cjx-sandbox/internal/image"
+
+	"github.com/gofrs/flock"
 )
 
 // A cloneSource is the host repository --clone copies, and who commits in it.
@@ -75,17 +78,69 @@ func workVolumeName(a config.Agent, root string) string {
 	return "cjx-work-" + a.Name + "-" + project + "-" + hex.EncodeToString(sum[:4])
 }
 
+// A workClone is the clone a session works in.
+type workClone struct {
+	Volume   string
+	Worktree string       // the session's worktree in the volume
+	lock     *flock.Flock // held while the session runs
+}
+
 // prepareClone brings the checked-out branch into the agent's clone as
-// host/<branch>. The first start also checks it out for the agent.
-func prepareClone(ctx context.Context, e *engine.Engine, a config.Agent, src cloneSource) (string, error) {
+// host/<branch> and holds the session's worktree. The first start on a branch
+// also checks it out for the agent. An empty branch stands for the host's.
+func prepareClone(ctx context.Context, e *engine.Engine, a config.Agent, src cloneSource, branch string) (workClone, error) {
 	volume := workVolumeName(a, src.Root)
+	c := sessionCheckout(src, branch)
+	lock, err := lockWorktree(volume, c.Dir)
+	if err != nil {
+		return workClone{}, err
+	}
 	if err := engine.CreateWorkVolume(ctx, e, volume, src.Root); err != nil {
-		return "", err
+		return workClone{}, err
 	}
 	if err := pushBranch(ctx, e, volume, "refs/heads/"+src.Branch); err != nil {
-		return "", err
+		return workClone{}, err
 	}
-	return volume, engine.AddWorktree(ctx, e, volume, image.Base, src.Branch)
+	if err := engine.AddWorktree(ctx, e, volume, image.Base, c); err != nil {
+		return workClone{}, err
+	}
+	return workClone{Volume: volume, Worktree: c.Dir, lock: lock}, nil
+}
+
+// sessionCheckout returns the worktree of a session, the host's branch in the
+// tree or a branch of its own that starts at the host's.
+func sessionCheckout(src cloneSource, branch string) engine.Checkout {
+	start := "host/" + src.Branch
+	if branch == "" {
+		return engine.Checkout{Dir: engine.Worktree, Branch: src.Branch, Start: start}
+	}
+	return engine.Checkout{Dir: engine.BranchWorktree(branch), Branch: branch, Start: start}
+}
+
+// lockWorktree keeps every other session out of the worktree at dir until the
+// lock is released. The lock goes with the process, so a crash frees it.
+func lockWorktree(volume, dir string) (*flock.Flock, error) {
+	file := filepath.Join(config.CacheDir(), "work", volume, strings.TrimPrefix(dir, engine.WorkMount+"/")+".lock")
+	if err := os.MkdirAll(filepath.Dir(file), 0o700); err != nil {
+		return nil, err
+	}
+	lock := flock.New(file)
+	locked, err := lock.TryLock()
+	if err != nil {
+		return nil, fmt.Errorf("lock %s: %w", dir, err)
+	}
+	if !locked {
+		return nil, fmt.Errorf("a session already works in %s, give this one a branch of its own with --branch <name>", dir)
+	}
+	return lock, nil
+}
+
+// validateBranchName refuses a name Git does not accept for a branch.
+func validateBranchName(ctx context.Context, name string) error {
+	if _, err := gitOutput(ctx, "check-ref-format", "--branch", name); err != nil {
+		return fmt.Errorf("--branch %q is no valid branch name", name)
+	}
+	return nil
 }
 
 // identityEnv returns the variables that give commits in the clone the host's

@@ -40,6 +40,8 @@ func runCmd() *cobra.Command {
 		"Mount the project directory read-write (default: read-only)")
 	cmd.Flags().BoolVar(&opts.clone, "clone", false,
 		"Work in a Git clone of the project instead of mounting it")
+	cmd.Flags().StringVar(&opts.branch, "branch", "",
+		"With --clone, work on a branch of this `name` in a worktree of its own")
 	cmd.Flags().BoolVar(&opts.shell, "shell", false,
 		"Start an interactive bash shell instead of the agent")
 	cmd.Flags().BoolVar(&opts.noFirewall, "no-firewall", false,
@@ -60,6 +62,7 @@ func runCmd() *cobra.Command {
 type runOpts struct {
 	rw         bool
 	clone      bool
+	branch     string // the session's own branch in the clone, empty for the host's
 	shell      bool
 	noFirewall bool
 	vm         bool
@@ -83,9 +86,17 @@ func runSandbox(ctx context.Context, e *engine.Engine, arg string, opts runOpts)
 		return err
 	}
 	opts.addDirs = addDirs
+	if opts.branch != "" && !opts.clone {
+		return errors.New("--branch needs --clone")
+	}
 	var src cloneSource
 	if opts.clone {
 		if src, err = findCloneSource(ctx); err != nil {
+			return err
+		}
+	}
+	if opts.branch != "" {
+		if err := validateBranchName(ctx, opts.branch); err != nil {
 			return err
 		}
 	}
@@ -136,11 +147,12 @@ func runSandbox(ctx context.Context, e *engine.Engine, arg string, opts runOpts)
 		return err
 	}
 
-	var workVolume string
+	var clone workClone
 	if opts.clone {
-		if workVolume, err = prepareClone(ctx, e, agent, src); err != nil {
+		if clone, err = prepareClone(ctx, e, agent, src, opts.branch); err != nil {
 			return err
 		}
+		defer func() { _ = clone.lock.Close() }()
 	}
 
 	mcp, err := mcpConfigPath(agent)
@@ -166,7 +178,7 @@ func runSandbox(ctx context.Context, e *engine.Engine, arg string, opts runOpts)
 
 	run := sandboxRun{
 		runOpts: opts, Agent: agent, Mode: mode, Workdir: cwd, MCPPath: mcp,
-		WorkVolume: workVolume, GitEnv: identityEnv(src),
+		Clone: clone, GitEnv: identityEnv(src),
 		NetworkArgs: session.AgentNetworkArgs(),
 	}
 	if len(secrets) > 0 {

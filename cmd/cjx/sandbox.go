@@ -126,12 +126,12 @@ type sandboxRun struct {
 	runOpts
 	Agent       config.Agent
 	Mode        config.Mode
-	Workdir     string   // host directory mounted at /workspace
-	WorkVolume  string   // the clone to work in instead, empty without --clone
-	GitEnv      []string // the host's Git identity for commits in the clone
-	MCPPath     string   // host mcp.json, empty when the agent has none
-	NetworkArgs []string // run flags that reach the session's Squid
-	CACert      string   // host CA certificate to trust, empty without credentials
+	Workdir     string    // host directory mounted at /workspace
+	Clone       workClone // the clone to work in instead, zero without --clone
+	GitEnv      []string  // the host's Git identity for commits in the clone
+	MCPPath     string    // host mcp.json, empty when the agent has none
+	NetworkArgs []string  // run flags that reach the session's Squid
+	CACert      string    // host CA certificate to trust, empty without credentials
 }
 
 // caInSandbox holds the firewall CA certificate. caBundleInSandbox holds it
@@ -160,8 +160,8 @@ func buildRunArgs(e *engine.Engine, r sandboxRun) []string {
 		"-v", config.VolumeName(a, m) + ":/home/agent",
 		"-e", "CJX_AGENT=" + a.Name,
 	}
-	if r.WorkVolume != "" {
-		args = append(args, "-v", r.WorkVolume+":"+engine.WorkMount, "-w", engine.Worktree)
+	if r.Clone.Volume != "" {
+		args = append(args, "-v", r.Clone.Volume+":"+engine.WorkMount, "-w", r.Clone.Worktree)
 	} else {
 		args = append(args, "-v", e.BindMount(r.Workdir, workspaceDir, mountMode), "-w", workspaceDir)
 	}

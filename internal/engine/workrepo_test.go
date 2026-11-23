@@ -78,15 +78,16 @@ func TestCreateWorkVolume(t *testing.T) {
 	}
 }
 
-// The branch name reaches the script as an argument, never as script text.
+// Path and branches reach the script as arguments, never as script text.
 func TestAddWorktree(t *testing.T) {
 	c := enginetest.Fake(t, "run --rm --network none=>ok")
-	if err := AddWorktree(t.Context(), New(), "v", "img", "main"); err != nil {
+	checkout := Checkout{Dir: BranchWorktree("retry"), Branch: "retry", Start: "host/main"}
+	if err := AddWorktree(t.Context(), New(), "v", "img", checkout); err != nil {
 		t.Fatal(err)
 	}
 	call := c.All()[0]
-	if !strings.HasSuffix(call, `"host/$1" sh main`) {
-		t.Errorf("the branch is not an argument: %s", call)
+	if want := `"$3" sh /work/branches/retry retry host/main`; !strings.HasSuffix(call, want) {
+		t.Errorf("AddWorktree(%+v) ran %s, want it to end with %s", checkout, call, want)
 	}
 	if !strings.Contains(call, "v:/work --entrypoint sh img") {
 		t.Errorf("the volume is not mounted: %s", call)

@@ -7,17 +7,19 @@ import (
 	"testing"
 
 	"github.com/hornc-greedy/cjx-sandbox/internal/config"
+	"github.com/hornc-greedy/cjx-sandbox/internal/engine"
 )
 
-// A clone replaces the project mount, and the agent commits as the host user.
+// A clone replaces the project mount, the session starts in its worktree, and
+// the agent commits as the host user.
 func TestBuildRunArgsWithAClone(t *testing.T) {
 	args := strings.Join(buildRunArgs(mustEngine(t), sandboxRun{
 		Agent: config.Agent{Name: "test", Binary: "/bin/test"}, Workdir: "/tmp/cwd",
-		WorkVolume: "cjx-work-test-x-1",
-		GitEnv:     identityEnv(cloneSource{Name: "Ada", Email: "ada@example.com"}),
+		Clone:  workClone{Volume: "cjx-work-test-x-1", Worktree: "/work/branches/retry"},
+		GitEnv: identityEnv(cloneSource{Name: "Ada", Email: "ada@example.com"}),
 	}), " ")
 	for _, want := range []string{
-		"-v cjx-work-test-x-1:/work -w /work/tree",
+		"-v cjx-work-test-x-1:/work -w /work/branches/retry",
 		"-e GIT_AUTHOR_NAME=Ada", "-e GIT_COMMITTER_EMAIL=ada@example.com",
 	} {
 		if !strings.Contains(args, want) {
@@ -77,6 +79,60 @@ func TestFindCloneSourceReadsTheBranch(t *testing.T) {
 	}
 	if src.Branch != "work" || src.Root != root {
 		t.Errorf("findCloneSource() in %s = %+v, want branch work in %s", repo, src, root)
+	}
+}
+
+// Without --branch a session works on the host's branch in the tree, with it
+// on a branch of its own, and both start where the host is.
+func TestSessionCheckout(t *testing.T) {
+	src := cloneSource{Branch: "main"}
+	for _, tc := range []struct {
+		name, branch string
+		want         engine.Checkout
+	}{
+		{"host branch", "", engine.Checkout{Dir: "/work/tree", Branch: "main", Start: "host/main"}},
+		{"own branch", "retry", engine.Checkout{Dir: "/work/branches/retry", Branch: "retry", Start: "host/main"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := sessionCheckout(src, tc.branch); got != tc.want {
+				t.Errorf("sessionCheckout(%+v, %q) = %+v, want %+v", src, tc.branch, got, tc.want)
+			}
+		})
+	}
+}
+
+// A second session in the same worktree is turned away while the first holds it.
+func TestLockWorktreeRefusesASecondSession(t *testing.T) {
+	// HOME too: os.UserCacheDir ignores XDG_CACHE_HOME on macOS.
+	t.Setenv("HOME", t.TempDir())
+	t.Setenv("XDG_CACHE_HOME", t.TempDir())
+	first, err := lockWorktree("cjx-work-claude-x", "/work/tree")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = first.Close() }()
+	_, err = lockWorktree("cjx-work-claude-x", "/work/tree")
+	if want := "a session already works in /work/tree"; err == nil || !strings.HasPrefix(err.Error(), want) {
+		t.Errorf("lockWorktree(cjx-work-claude-x, /work/tree) while held = %v, want an error starting %q", err, want)
+	}
+}
+
+// --branch without --clone has no clone to work in.
+func TestRunRefusesBranchWithoutClone(t *testing.T) {
+	err := runSandbox(t.Context(), mustEngine(t), "", runOpts{branch: "retry"})
+	if want := "--branch needs --clone"; err == nil || err.Error() != want {
+		t.Errorf("runSandbox with --branch retry and no --clone = %v, want %q", err, want)
+	}
+}
+
+// A name Git refuses for a branch never reaches the clone.
+func TestValidateBranchNameRefusesAnInvalidName(t *testing.T) {
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("no git")
+	}
+	err := validateBranchName(t.Context(), "a..b")
+	if want := `--branch "a..b" is no valid branch name`; err == nil || err.Error() != want {
+		t.Errorf("validateBranchName(a..b) = %v, want %q", err, want)
 	}
 }
 
