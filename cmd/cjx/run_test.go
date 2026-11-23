@@ -125,7 +125,7 @@ func TestBuildRunArgs(t *testing.T) {
 			Limits: config.Limits{CPUs: 3, Memory: "6g", PIDs: 700, ShmSize: "1g", TmpSize: "2g"},
 		}), " ")
 		for _, want := range []string{
-			"--cpus=3", "--memory=6g", "--pids-limit=700", "--shm-size=1g", "--tmpfs /tmp:size=2g",
+			"--cpus=3", "--memory=6g", "--memory-swap=6g", "--pids-limit=700", "--shm-size=1g", "--tmpfs /tmp:size=2g",
 		} {
 			if !strings.Contains(args, want) {
 				t.Errorf("missing %q in %s", want, args)

@@ -153,6 +153,8 @@ func buildRunArgs(e *engine.Engine, r sandboxRun) []string {
 		"--name", firewall.AgentContainerName(a, m, os.Getpid()),
 		"--cpus=" + strconv.Itoa(limits.CPUs),
 		"--memory=" + limits.Memory,
+		// Podman's default swap would double the memory the agent can take.
+		"--memory-swap=" + limits.Memory,
 		"--pids-limit=" + strconv.Itoa(limits.PIDs),
 		"--shm-size=" + limits.ShmSize,
 		"--hostname=cjx",
