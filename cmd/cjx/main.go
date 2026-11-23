@@ -85,7 +85,7 @@ func run() error {
 			return err
 		}
 		if shows && report.Len() > 0 {
-			if err := ui.Note(cmd.Name(), strings.TrimRight(report.String(), "\n")); err != nil {
+			if err := ui.Note(strings.Join(commandPath(cmd), " "), strings.TrimRight(report.String(), "\n")); err != nil {
 				return ui.IgnoreUserAbort(err)
 			}
 		}

@@ -64,7 +64,7 @@ func TestCommandArgs(t *testing.T) {
 	}
 	for name, c := range cases {
 		t.Run(name, func(t *testing.T) {
-			if got := commandArgs("run", c.picked, c.values); !slices.Equal(got, c.want) {
+			if got := commandArgs([]string{"run"}, c.picked, c.values); !slices.Equal(got, c.want) {
 				t.Errorf("got %v, want %v", got, c.want)
 			}
 		})
@@ -225,11 +225,22 @@ func TestSwitchedOnKeepsDeclarationOrder(t *testing.T) {
 // The menu hands its answers on as a command line, with the agent as run's
 // positional argument.
 func TestArgv(t *testing.T) {
-	if args := argv("status", "", nil, nil); !slices.Equal(args, []string{"status"}) {
+	if args := argv([]string{"status"}, "", nil, nil); !slices.Equal(args, []string{"status"}) {
 		t.Errorf("status got extra arguments: %v", args)
 	}
-	if args := argv("run", "codex", []string{"rw"}, nil); !slices.Equal(args,
+	if args := argv([]string{"run"}, "codex", []string{"rw"}, nil); !slices.Equal(args,
 		[]string{"run", "--rw", "codex"}) {
 		t.Errorf("the chosen agent did not reach run: %v", args)
+	}
+}
+
+// A command below a group runs under its whole path, as clone ls.
+func TestCommandPathOfASubcommand(t *testing.T) {
+	ls, _, err := newRoot().Find([]string{"clone", "ls"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := argv(commandPath(ls), "", nil, nil); !slices.Equal(got, []string{"clone", "ls"}) {
+		t.Errorf("argv(commandPath(clone ls)) = %v, want [clone ls]", got)
 	}
 }

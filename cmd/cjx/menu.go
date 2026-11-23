@@ -23,33 +23,53 @@ const menuEnds = "cjx.menu-ends"
 // menuShows marks a command whose output the menu shows on a screen of its own.
 const menuShows = "cjx.menu-shows"
 
-// argv returns the command line the menu stands for.
-func argv(name, agent string, picked []string, values map[string][]string) []string {
-	args := commandArgs(name, picked, values)
+// argv returns the command line the menu stands for. path names the command
+// below the root, as in clone ls.
+func argv(path []string, agent string, picked []string, values map[string][]string) []string {
+	args := commandArgs(path, picked, values)
 	if agent != "" {
 		args = append(args, agent)
 	}
 	return args
 }
 
-// choose asks for a command and its flags and returns the command line.
+// commandPath returns the names that lead from the root to cmd.
+func commandPath(cmd *cobra.Command) []string {
+	return strings.Fields(cmd.CommandPath())[1:]
+}
+
+// choose asks for a command and its flags and returns the command line. A
+// command with commands of its own opens their list, and Back leaves it.
 func choose(root *cobra.Command) ([]string, *cobra.Command, error) {
-	cmds := offered(root)
+	parent := root
 	for {
+		cmds := offered(parent)
 		labels := make([]string, 0, len(cmds)+1)
 		for _, c := range cmds {
 			labels = append(labels, pad(c.Name(), nameWidth(cmds))+c.Short)
 		}
-		labels = append(labels, "Quit")
+		leave := "Quit"
+		if parent != root {
+			leave = "Back"
+		}
+		labels = append(labels, leave)
 
-		i, err := ui.Pick("cjx", labels)
+		i, err := ui.Pick(parent.CommandPath(), labels)
 		if err != nil {
 			return nil, nil, err
 		}
 		if i == len(labels)-1 {
+			if parent != root {
+				parent = root
+				continue
+			}
 			return nil, nil, ui.ErrAborted
 		}
 		cmd := cmds[i]
+		if cmd.HasAvailableSubCommands() {
+			parent = cmd
+			continue
+		}
 		agent, err := agentFor(cmd)
 		// Leaving a question returns to the command list.
 		if errors.Is(err, ui.ErrAborted) {
@@ -65,7 +85,7 @@ func choose(root *cobra.Command) ([]string, *cobra.Command, error) {
 		if err != nil {
 			return nil, nil, err
 		}
-		return argv(cmd.Name(), agent, picked, values), cmd, nil
+		return argv(commandPath(cmd), agent, picked, values), cmd, nil
 	}
 }
 
@@ -238,8 +258,8 @@ func nameWidth(cmds []*cobra.Command) int {
 }
 
 // commandArgs returns the command line for the chosen switches and values.
-func commandArgs(name string, picked []string, values map[string][]string) []string {
-	args := []string{name}
+func commandArgs(path, picked []string, values map[string][]string) []string {
+	args := slices.Clone(path)
 	for _, p := range picked {
 		args = append(args, "--"+p)
 	}
