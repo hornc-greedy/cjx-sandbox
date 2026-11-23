@@ -1,7 +1,11 @@
 package main
 
 import (
+	"errors"
+	"io/fs"
+	"os"
 	"os/exec"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -114,6 +118,109 @@ func TestListClonesMarksAnUnreadableClone(t *testing.T) {
 	}
 	if len(got) != 1 || !got[0].Broken {
 		t.Errorf("listClones() = %+v, want one broken clone", got)
+	}
+}
+
+// A name cjx clone ls does not list is refused before anything is removed.
+func TestPickClonesRefusesAnUnknownName(t *testing.T) {
+	clones := []clone{{Volume: "cjx-work-claude-a-1"}}
+	_, err := pickClones(clones, []string{"cjx-work-claude-a-1", "cjx-work-claude-b-2"})
+	if want := "no clone is named cjx-work-claude-b-2"; err == nil || !strings.HasPrefix(err.Error(), want) {
+		t.Errorf("pickClones with an unknown name = %v, want an error starting %q", err, want)
+	}
+}
+
+// A session that runs keeps its clone, since removing the volume would end it.
+// Without podman on PATH any attempt to remove fails with another error.
+func TestRemoveCloneRefusesARunningSession(t *testing.T) {
+	t.Setenv("PATH", t.TempDir())
+	c := clone{Volume: "cjx-work-claude-a-1", Agent: "claude", Project: t.TempDir(), Running: true}
+	err := removeClone(t.Context(), mustEngine(t), c, true)
+	if want := "a session works in cjx-work-claude-a-1"; err == nil || !strings.HasPrefix(err.Error(), want) {
+		t.Errorf("removeClone(%+v, force) = %v, want an error starting %q", c, err, want)
+	}
+}
+
+// Work not fetched yet stays when nobody can say yes. Without a terminal the
+// question fails before podman is asked for anything.
+func TestRemoveCloneKeepsUnfetchedWorkWithoutAnAnswer(t *testing.T) {
+	t.Setenv("PATH", t.TempDir())
+	c := clone{Volume: "cjx-work-claude-a-1", Agent: "claude", Project: t.TempDir(), Unfetched: []string{"main"}}
+	err := removeClone(t.Context(), mustEngine(t), c, false)
+	if want := "this prompt needs an interactive shell"; err == nil || !strings.HasPrefix(err.Error(), want) {
+		t.Errorf("removeClone(%+v) without a terminal = %v, want an error starting %q", c, err, want)
+	}
+}
+
+// With force the volume, the remote in the project and the locks go.
+func TestRemoveCloneWithForce(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	t.Setenv("XDG_CACHE_HOME", t.TempDir())
+	project := newRepo(t)
+	if err := setRemote(t.Context(), project, "cjx-claude", "cjx::cjx-work-claude-a-1"); err != nil {
+		t.Fatal(err)
+	}
+	lock, err := lockWorktree("cjx-work-claude-a-1", "/work/tree")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := lock.Close(); err != nil {
+		t.Fatal(err)
+	}
+	git, err := exec.LookPath("git")
+	if err != nil {
+		t.Fatal(err)
+	}
+	calls := enginetest.Fake(t, "volume rm cjx-work-claude-a-1=>cjx-work-claude-a-1")
+	// The fake engine takes over PATH, and the remote still needs git.
+	t.Setenv("PATH", os.Getenv("PATH")+string(os.PathListSeparator)+filepath.Dir(git))
+
+	c := clone{Volume: "cjx-work-claude-a-1", Agent: "claude", Project: project, Unfetched: []string{"main"}}
+	if err := removeClone(t.Context(), mustEngine(t), c, true); err != nil {
+		t.Fatal(err)
+	}
+	if !calls.Got("volume rm cjx-work-claude-a-1") {
+		t.Errorf("removeClone ran %v, want volume rm cjx-work-claude-a-1", calls.All())
+	}
+	if out, err := exec.Command("git", "-C", project, "remote").Output(); err != nil || len(out) != 0 {
+		t.Errorf("remotes after removeClone = %q, %v, want none", out, err)
+	}
+	if _, err := os.Stat(lockDir("cjx-work-claude-a-1")); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("lock directory after removeClone: %v, want it gone", err)
+	}
+}
+
+// A project that is no repository any more does not stop the removal of its
+// broken clone.
+func TestRemoveCloneOfAProjectThatIsNoRepository(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	t.Setenv("XDG_CACHE_HOME", t.TempDir())
+	git, err := exec.LookPath("git")
+	if err != nil {
+		t.Skip("no git")
+	}
+	calls := enginetest.Fake(t, "volume rm cjx-work-claude-a-1=>cjx-work-claude-a-1")
+	t.Setenv("PATH", os.Getenv("PATH")+string(os.PathListSeparator)+filepath.Dir(git))
+	// The temporary directory may lie inside a checkout, whose remotes git
+	// would find above the project and remove.
+	t.Setenv("GIT_CEILING_DIRECTORIES", os.TempDir())
+
+	c := clone{Volume: "cjx-work-claude-a-1", Agent: "claude", Project: t.TempDir(), Broken: true}
+	if err := removeClone(t.Context(), mustEngine(t), c, true); err != nil {
+		t.Errorf("removeClone(%+v, force) = %v, want the clone removed with a warning", c, err)
+	}
+	if !calls.Got("volume rm cjx-work-claude-a-1") {
+		t.Errorf("removeClone ran %v, want volume rm cjx-work-claude-a-1", calls.All())
+	}
+}
+
+// A broken clone may hold work, so removing it asks first.
+func TestRemoveCloneAsksForABrokenClone(t *testing.T) {
+	t.Setenv("PATH", t.TempDir())
+	c := clone{Volume: "cjx-work-claude-a-1", Agent: "claude", Project: t.TempDir(), Broken: true}
+	err := removeClone(t.Context(), mustEngine(t), c, false)
+	if want := "this prompt needs an interactive shell"; err == nil || !strings.HasPrefix(err.Error(), want) {
+		t.Errorf("removeClone(%+v) without a terminal = %v, want an error starting %q", c, err, want)
 	}
 }
 

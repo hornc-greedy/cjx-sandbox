@@ -79,6 +79,15 @@ func CreateWorkVolume(ctx context.Context, e *Engine, volume, path string) error
 	return nil
 }
 
+// RemoveWorkVolume removes the clone on volume. Podman refuses while a session
+// has it mounted.
+func RemoveWorkVolume(ctx context.Context, e *Engine, volume string) error {
+	if out, err := e.Output(ctx, "volume", "rm", volume); err != nil {
+		return fmt.Errorf("remove %s: %w\n%s", volume, err, out)
+	}
+	return nil
+}
+
 // A WorkVolume is a clone and the host project it clones.
 type WorkVolume struct {
 	Name    string

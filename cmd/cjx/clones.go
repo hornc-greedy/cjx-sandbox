@@ -24,10 +24,122 @@ import (
 func cloneCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "clone",
-		Short: "List the clones that run --clone works in",
+		Short: "List or remove the clones that run --clone works in",
 	}
-	cmd.AddCommand(cloneLsCmd())
+	cmd.AddCommand(cloneLsCmd(), cloneRmCmd())
 	return cmd
+}
+
+func cloneRmCmd() *cobra.Command {
+	var force bool
+	cmd := &cobra.Command{
+		Use:     "rm [name...]",
+		Aliases: []string{"remove"},
+		Short:   "Remove clones and their remotes, asking before work not fetched yet goes",
+		RunE: func(cmd *cobra.Command, args []string) error {
+			e, err := openEngine(cmd)
+			if err != nil {
+				return err
+			}
+			agents, err := config.LoadAgents()
+			if err != nil {
+				return err
+			}
+			clones, err := listClones(cmd.Context(), e, agents)
+			if err != nil {
+				return err
+			}
+			picked, err := pickClones(clones, args)
+			if errors.Is(err, ui.ErrAborted) {
+				fmt.Println("\nKept every clone.")
+				return nil
+			}
+			if err != nil {
+				return err
+			}
+			for _, c := range picked {
+				if err := removeClone(cmd.Context(), e, c, force); err != nil {
+					return err
+				}
+			}
+			return nil
+		},
+	}
+	cmd.Flags().BoolVar(&force, "force", false, "Remove clones with work not fetched yet without asking")
+	return cmd
+}
+
+// pickClones returns the clones names lists, or the ones the user ticks when
+// names is empty.
+func pickClones(clones []clone, names []string) ([]clone, error) {
+	if len(names) == 0 {
+		options := make([]ui.Option, 0, len(clones))
+		for _, c := range clones {
+			label := fmt.Sprintf("%s  %s  unfetched: %s", c.Agent, filepath.Base(c.Project), c.unfetched())
+			options = append(options, ui.Option{Label: label, Value: c.Volume})
+		}
+		var err error
+		if names, err = ui.PickMany("Which clones should be removed?", "", options); err != nil {
+			return nil, err
+		}
+	}
+	picked := make([]clone, 0, len(names))
+	for _, name := range names {
+		i := slices.IndexFunc(clones, func(c clone) bool { return c.Volume == name })
+		if i < 0 {
+			return nil, fmt.Errorf("no clone is named %s, cjx clone ls lists them", name)
+		}
+		picked = append(picked, clones[i])
+	}
+	return picked, nil
+}
+
+// removeClone removes the volume of c, its remote in the project and its
+// worktree locks. Work the project may not have goes only after a yes or with
+// force. A running session keeps its clone, since removing the volume would
+// end the session.
+func removeClone(ctx context.Context, e *engine.Engine, c clone, force bool) error {
+	if c.Running {
+		return fmt.Errorf("a session works in %s, end it before removing the clone", c.Volume)
+	}
+	if !force && (c.Missing || c.Broken || len(c.Unfetched) > 0) {
+		ok, err := ui.Confirm(fmt.Sprintf("Remove %s with work not fetched yet (%s)?", c.Volume, c.unfetched()))
+		if err != nil && !errors.Is(err, ui.ErrAborted) {
+			return err
+		}
+		if !ok {
+			fmt.Printf("Kept %s\n", c.Volume)
+			return nil
+		}
+	}
+	if err := engine.RemoveWorkVolume(ctx, e, c.Volume); err != nil {
+		return err
+	}
+	// The volume is gone by now, so a remote that cannot be removed only warns.
+	if !c.Missing && c.Agent != "" {
+		if err := removeRemote(ctx, c.Project, remoteName(c.Agent)); err != nil {
+			ui.Warnf("warning: %v\n", err)
+		}
+	}
+	if err := os.RemoveAll(lockDir(c.Volume)); err != nil {
+		return err
+	}
+	fmt.Printf("Removed %s\n", c.Volume)
+	return nil
+}
+
+// removeRemote removes the remote name from the repository at root, if it is
+// there. git remote remove exits with status 2 for a remote that is not.
+func removeRemote(ctx context.Context, root, name string) error {
+	_, err := gitOutput(ctx, "-C", root, "remote", "remove", name)
+	var exit *exec.ExitError
+	if errors.As(err, &exit) && exit.ExitCode() == 2 {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("remove the remote %s from %s: %w", name, root, err)
+	}
+	return nil
 }
 
 func cloneLsCmd() *cobra.Command {
