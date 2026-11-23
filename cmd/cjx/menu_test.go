@@ -222,6 +222,21 @@ func TestSwitchedOnKeepsDeclarationOrder(t *testing.T) {
 	}
 }
 
+// A switch that settings.toml turns on stays out while ticked and is turned
+// off by name when not.
+func TestSwitchedOnTurnsOffADefault(t *testing.T) {
+	cmd := &cobra.Command{Use: "run", Run: func(*cobra.Command, []string) {}}
+	cmd.Flags().Bool("vm", true, "vm")
+	flags := []*pflag.Flag{cmd.Flags().Lookup("vm")}
+
+	if got := switchedOn(flags, map[string]bool{"vm": true}); got != nil {
+		t.Errorf("switchedOn with vm ticked = %v, want nothing", got)
+	}
+	if got := switchedOn(flags, map[string]bool{"vm": false}); !slices.Equal(got, []string{"vm=false"}) {
+		t.Errorf("switchedOn with vm unticked = %v, want [vm=false]", got)
+	}
+}
+
 // The menu hands its answers on as a command line, with the agent as run's
 // positional argument.
 func TestArgv(t *testing.T) {

@@ -136,12 +136,16 @@ func askFlags(cmd *cobra.Command) (picked []string, values map[string][]string, 
 	return chooseFlags(cmd.Name(), flags, values)
 }
 
-// chooseFlags shows the flags as a checklist. Space toggles a switch or opens
-// the paths of a directory flag. Enter runs the command.
+// chooseFlags shows the flags as a checklist, with the switches that default
+// to on ticked. Space toggles a switch or opens the paths of a directory flag.
+// Enter runs the command.
 func chooseFlags(name string, flags []*pflag.Flag, values map[string][]string) (
 	[]string, map[string][]string, error,
 ) {
 	on := map[string]bool{}
+	for _, f := range flags {
+		on[f.Name] = f.DefValue == "true"
+	}
 	at := 0
 	body := "space answers the line under the cursor · enter runs " + name
 	for {
@@ -189,11 +193,17 @@ func optionLines(flags []*pflag.Flag, on map[string]bool, values map[string][]st
 	return out
 }
 
+// switchedOn returns the switches that differ from their default, as flag
+// names. A switch that defaults to on and was turned off becomes name=false.
 func switchedOn(flags []*pflag.Flag, on map[string]bool) []string {
 	var out []string
 	for _, f := range flags {
-		if on[f.Name] {
+		byDefault := f.DefValue == "true"
+		switch {
+		case on[f.Name] && !byDefault:
 			out = append(out, f.Name)
+		case !on[f.Name] && byDefault:
+			out = append(out, f.Name+"=false")
 		}
 	}
 	return out
