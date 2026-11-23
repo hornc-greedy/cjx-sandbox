@@ -56,6 +56,8 @@ func uninstallCmd() *cobra.Command {
 			if slices.Contains(picked, uninstallClones) {
 				removeWorkVolumes(cmd.Context(), e, clones)
 			}
+			// A remote stops working without cjx, so it goes either way.
+			removeRemotes(cmd.Context(), clones)
 			for _, img := range e.Names(engine.Image, image.UserPrefix) {
 				e.Remove(engine.Image, img)
 			}
@@ -119,7 +121,7 @@ func uninstallTargets(volumes []string, clones []clone) ([]string, error) {
 		Value: uninstallConfig,
 	})
 	return ui.PickMany("Uninstall - what else should be removed?",
-		"Images, containers, networks and the cjx binary go either way.", opts)
+		"Images, containers, networks, the cjx binary and its remotes go either way.", opts)
 }
 
 // clonesLabel counts the clones and those that may hold work not fetched yet.
@@ -142,6 +144,19 @@ func clonesLabel(clones []clone) string {
 func removeWorkVolumes(ctx context.Context, e *engine.Engine, clones []clone) {
 	for _, c := range clones {
 		if err := engine.RemoveWorkVolume(ctx, e, c.Volume); err != nil {
+			ui.Warnf("warning: %v\n", err)
+		}
+	}
+}
+
+// removeRemotes removes the remote of every clone from its project, where the
+// project is still there and the agent known.
+func removeRemotes(ctx context.Context, clones []clone) {
+	for _, c := range clones {
+		if c.Missing || c.Agent == "" {
+			continue
+		}
+		if err := removeRemote(ctx, c.Project, remoteName(c.Agent)); err != nil {
 			ui.Warnf("warning: %v\n", err)
 		}
 	}

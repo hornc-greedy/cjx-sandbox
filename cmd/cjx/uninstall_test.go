@@ -1,10 +1,33 @@
 package main
 
 import (
+	"os/exec"
 	"testing"
 
 	"github.com/hornc-greedy/cjx-sandbox/internal/engine/enginetest"
 )
+
+// Every clone's remote leaves its project, and a project that is gone is left
+// alone.
+func TestRemoveRemotes(t *testing.T) {
+	project, gone := newRepo(t), newRepo(t)
+	for _, repo := range []string{project, gone} {
+		if err := setRemote(t.Context(), repo, "cjx-claude", "cjx::cjx-work-claude-a-1"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	clones := []clone{
+		{Volume: "cjx-work-claude-a-1", Agent: "claude", Project: project},
+		{Volume: "cjx-work-claude-b-2", Agent: "claude", Project: gone, Missing: true},
+	}
+	removeRemotes(t.Context(), clones)
+	if out, err := exec.Command("git", "-C", project, "remote").Output(); err != nil || len(out) != 0 {
+		t.Errorf("remotes of %s after removeRemotes = %q, %v, want none", project, out, err)
+	}
+	if out, err := exec.Command("git", "-C", gone, "remote").Output(); err != nil || string(out) != "cjx-claude\n" {
+		t.Errorf("remotes of the project marked gone = %q, %v, want cjx-claude kept", out, err)
+	}
+}
 
 // Every clone's volume is removed.
 func TestRemoveWorkVolumes(t *testing.T) {
