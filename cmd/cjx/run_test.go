@@ -119,13 +119,16 @@ func TestBuildRunArgs(t *testing.T) {
 		}
 		t.Errorf("missing --network %q in args", network)
 	})
-	t.Run("default resource limits", func(t *testing.T) {
-		args := buildRunArgs(eng, sandboxRun{
+	t.Run("resource limits", func(t *testing.T) {
+		args := strings.Join(buildRunArgs(eng, sandboxRun{
 			Agent: a, Mode: m, Workdir: "/tmp/cwd", NetworkArgs: []string{"--network", network},
-		})
-		for _, want := range []string{"--cpus=2", "--memory=4g", "--pids-limit=512"} {
-			if !slices.Contains(args, want) {
-				t.Errorf("missing %q in args", want)
+			Limits: config.Limits{CPUs: 3, Memory: "6g", PIDs: 700, ShmSize: "1g", TmpSize: "2g"},
+		}), " ")
+		for _, want := range []string{
+			"--cpus=3", "--memory=6g", "--pids-limit=700", "--shm-size=1g", "--tmpfs /tmp:size=2g",
+		} {
+			if !strings.Contains(args, want) {
+				t.Errorf("missing %q in %s", want, args)
 			}
 		}
 	})
@@ -133,6 +136,7 @@ func TestBuildRunArgs(t *testing.T) {
 	t.Run("vm hands the agent to krun", func(t *testing.T) {
 		args := strings.Join(buildRunArgs(eng, sandboxRun{
 			runOpts: runOpts{vm: true}, Agent: a, Mode: m, Workdir: "/tmp/cwd",
+			Limits: config.Limits{CPUs: 2},
 		}), " ")
 		for _, want := range []string{
 			"--runtime=krun", "--annotation krun.cpus=2",
@@ -195,20 +199,6 @@ func TestBuildRunArgs(t *testing.T) {
 		}), " ")
 		if want := "/bin/test -c model_provider=ollama"; !strings.Contains(args, want) {
 			t.Errorf("missing %q in %s", want, args)
-		}
-	})
-
-	t.Run("mode resource limits override agent and defaults", func(t *testing.T) {
-		agent := config.Agent{Name: "test", Binary: "/bin/test", CPUs: 4, Memory: "8g"}
-		mode := config.Mode{Memory: "16g", PIDs: 1024}
-		args := buildRunArgs(eng, sandboxRun{
-			Agent: agent, Mode: mode, Workdir: "/tmp/cwd",
-			NetworkArgs: []string{"--network", network},
-		})
-		for _, want := range []string{"--cpus=4", "--memory=16g", "--pids-limit=1024"} {
-			if !slices.Contains(args, want) {
-				t.Errorf("missing %q in args (got %v)", want, args)
-			}
 		}
 	})
 }

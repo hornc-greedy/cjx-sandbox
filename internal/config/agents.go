@@ -19,13 +19,6 @@ import (
 // VolumePrefix is the shared prefix of every per-mode home volume.
 const VolumePrefix = "cjx-home"
 
-// Default container resource limits.
-const (
-	defaultCPUs   = 2
-	defaultMemory = "4g"
-	defaultPIDs   = 512
-)
-
 // Agent maps to one [[agent]] block in the built-in list or agents.local.toml.
 type Agent struct {
 	Name        string   `toml:"name"`
@@ -74,29 +67,29 @@ type Credential struct {
 // CredentialPlaceholder is what the agent holds in place of every secret.
 const CredentialPlaceholder = "proxy-managed"
 
-// Settings are the per-run values left after mode, agent and the built-in
-// defaults have been folded together.
-type Settings struct {
-	Volume string
-	CPUs   int
-	Memory string
-	PIDs   int
+// Limits are the resources of one run.
+type Limits struct {
+	CPUs    int
+	Memory  string
+	PIDs    int
+	ShmSize string
+	TmpSize string
 }
 
-// Resolve folds mode over agent over the built-in defaults. Volume stays ""
-// when neither the mode nor the agent names one.
-func Resolve(a Agent, m Mode) Settings {
-	return Settings{
-		Volume: cmp.Or(m.Volume, a.Volume),
-		CPUs:   cmp.Or(m.CPUs, a.CPUs, defaultCPUs),
-		Memory: cmp.Or(m.Memory, a.Memory, defaultMemory),
-		PIDs:   cmp.Or(m.PIDs, a.PIDs, defaultPIDs),
+// Resolve folds mode over agent over the defaults.
+func Resolve(a Agent, m Mode, d Defaults) Limits {
+	return Limits{
+		CPUs:    cmp.Or(m.CPUs, a.CPUs, d.CPUs),
+		Memory:  cmp.Or(m.Memory, a.Memory, d.Memory),
+		PIDs:    cmp.Or(m.PIDs, a.PIDs, d.PIDs),
+		ShmSize: d.ShmSize,
+		TmpSize: d.TmpSize,
 	}
 }
 
 // VolumeName returns the per-mode home volume.
 func VolumeName(a Agent, m Mode) string {
-	return VolumePrefix + "-" + Resolve(a, m).Volume
+	return VolumePrefix + "-" + cmp.Or(m.Volume, a.Volume)
 }
 
 // KnownVolumes is the set of home volumes the current config maps to. Anything

@@ -108,6 +108,10 @@ func runSandbox(ctx context.Context, e *engine.Engine, arg string, opts runOpts)
 	if err != nil {
 		return err
 	}
+	defaults, err := config.LoadDefaults()
+	if err != nil {
+		return err
+	}
 	agent, mode, err := resolveSelection(agents, arg, opts.selectMenu)
 	if err != nil {
 		return err
@@ -177,7 +181,8 @@ func runSandbox(ctx context.Context, e *engine.Engine, arg string, opts runOpts)
 	}
 
 	run := sandboxRun{
-		runOpts: opts, Agent: agent, Mode: mode, Workdir: cwd, MCPPath: mcp,
+		runOpts: opts, Agent: agent, Mode: mode, Limits: config.Resolve(agent, mode, defaults),
+		Workdir: cwd, MCPPath: mcp,
 		Clone: clone, GitEnv: identityEnv(src),
 		NetworkArgs: session.AgentNetworkArgs(),
 	}

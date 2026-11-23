@@ -52,37 +52,38 @@ func TestLoadAgentsEmbeddedDefault(t *testing.T) {
 }
 
 func TestResolve(t *testing.T) {
+	d := Defaults{CPUs: 2, Memory: "4g", PIDs: 512, ShmSize: "1g", TmpSize: "2g"}
 	cases := []struct {
 		name string
 		a    Agent
 		m    Mode
-		want Settings
+		want Limits
 	}{
 		{
 			name: "all defaults",
-			want: Settings{Volume: "", CPUs: defaultCPUs, Memory: defaultMemory, PIDs: defaultPIDs},
+			want: Limits{CPUs: 2, Memory: "4g", PIDs: 512, ShmSize: "1g", TmpSize: "2g"},
 		},
 		{
 			name: "agent-level wins over defaults",
-			a:    Agent{Volume: "av", CPUs: 4, Memory: "8g", PIDs: 1024},
-			want: Settings{Volume: "av", CPUs: 4, Memory: "8g", PIDs: 1024},
+			a:    Agent{CPUs: 4, Memory: "8g", PIDs: 1024},
+			want: Limits{CPUs: 4, Memory: "8g", PIDs: 1024, ShmSize: "1g", TmpSize: "2g"},
 		},
 		{
 			name: "mode-level overrides agent",
-			a:    Agent{Volume: "av", CPUs: 4, Memory: "8g", PIDs: 1024},
-			m:    Mode{Volume: "mv", CPUs: 8, Memory: "16g", PIDs: 2048},
-			want: Settings{Volume: "mv", CPUs: 8, Memory: "16g", PIDs: 2048},
+			a:    Agent{CPUs: 4, Memory: "8g", PIDs: 1024},
+			m:    Mode{CPUs: 8, Memory: "16g", PIDs: 2048},
+			want: Limits{CPUs: 8, Memory: "16g", PIDs: 2048, ShmSize: "1g", TmpSize: "2g"},
 		},
 		{
 			name: "mode partial override",
 			a:    Agent{CPUs: 4, Memory: "8g"},
 			m:    Mode{Memory: "16g"},
-			want: Settings{Volume: "", CPUs: 4, Memory: "16g", PIDs: defaultPIDs},
+			want: Limits{CPUs: 4, Memory: "16g", PIDs: 512, ShmSize: "1g", TmpSize: "2g"},
 		},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			if got := Resolve(c.a, c.m); got != c.want {
+			if got := Resolve(c.a, c.m, d); got != c.want {
 				t.Errorf("resolve = %+v, want %+v", got, c.want)
 			}
 		})

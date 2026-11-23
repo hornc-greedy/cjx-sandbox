@@ -126,6 +126,7 @@ type sandboxRun struct {
 	runOpts
 	Agent       config.Agent
 	Mode        config.Mode
+	Limits      config.Limits
 	Workdir     string    // host directory mounted at /workspace
 	Clone       workClone // the clone to work in instead, zero without --clone
 	GitEnv      []string  // the host's Git identity for commits in the clone
@@ -146,17 +147,16 @@ func buildRunArgs(e *engine.Engine, r sandboxRun) []string {
 	if r.rw {
 		mountMode = "rw"
 	}
-	a, m := r.Agent, r.Mode
-	limits := config.Resolve(a, m)
+	a, m, limits := r.Agent, r.Mode, r.Limits
 	args := []string{
 		"run", "--rm", "-it",
 		"--name", firewall.AgentContainerName(a, m, os.Getpid()),
 		"--cpus=" + strconv.Itoa(limits.CPUs),
 		"--memory=" + limits.Memory,
 		"--pids-limit=" + strconv.Itoa(limits.PIDs),
-		"--shm-size=512m",
+		"--shm-size=" + limits.ShmSize,
 		"--hostname=cjx",
-		"--tmpfs", "/tmp:size=512m",
+		"--tmpfs", "/tmp:size=" + limits.TmpSize,
 		"-v", config.VolumeName(a, m) + ":/home/agent",
 		"-e", "CJX_AGENT=" + a.Name,
 	}
