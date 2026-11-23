@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"os"
@@ -27,7 +28,13 @@ func uninstallCmd() *cobra.Command {
 			}
 			// Ask first, so a failed prompt removes nothing.
 			volumes := e.Names(engine.Volume, config.VolumePrefix)
-			picked, err := uninstallTargets(volumes)
+			agents, agentsErr := config.LoadAgents()
+			// Like the rest of uninstall, clones that cannot be listed only warn.
+			clones, err := listClones(cmd.Context(), e, agents)
+			if err != nil {
+				ui.Warnf("warning: clones kept, they cannot be listed: %v\n", err)
+			}
+			picked, err := uninstallTargets(volumes, clones)
 			if errors.Is(err, ui.ErrAborted) {
 				fmt.Println("\nAborted; nothing was removed.")
 				return nil
@@ -44,6 +51,10 @@ func uninstallCmd() *cobra.Command {
 			}
 			for _, n := range e.Names(engine.Network, firewall.NetworkPrefix) {
 				e.Remove(engine.Network, n)
+			}
+			// The sessions are gone, so no clone is mounted any more.
+			if slices.Contains(picked, uninstallClones) {
+				removeWorkVolumes(cmd.Context(), e, clones)
 			}
 			for _, img := range e.Names(engine.Image, image.UserPrefix) {
 				e.Remove(engine.Image, img)
@@ -64,9 +75,8 @@ func uninstallCmd() *cobra.Command {
 			}
 			if slices.Contains(picked, uninstallConfig) {
 				// The keyring outlives the directory, so its entries go by name.
-				agents, err := config.LoadAgents()
-				if err != nil {
-					ui.Warnf("warning: keyring entries kept, the agents do not load: %v\n", err)
+				if agentsErr != nil {
+					ui.Warnf("warning: keyring entries kept, the agents do not load: %v\n", agentsErr)
 				}
 				for _, c := range modeCredentials(agents) {
 					_ = credential.Delete(c.Name)
@@ -84,12 +94,13 @@ func uninstallCmd() *cobra.Command {
 const (
 	uninstallState   = "state"
 	uninstallVolumes = "volumes"
+	uninstallClones  = "clones"
 	uninstallConfig  = "config"
 )
 
 // uninstallTargets asks what to delete beyond images, containers and networks.
 // Nothing is preselected, since every entry destroys user data.
-func uninstallTargets(volumes []string) ([]string, error) {
+func uninstallTargets(volumes []string, clones []clone) ([]string, error) {
 	opts := []ui.Option{
 		{Label: "Cache directory   " + config.CacheDir(), Value: uninstallState},
 	}
@@ -100,10 +111,38 @@ func uninstallTargets(volumes []string) ([]string, error) {
 			Value: uninstallVolumes,
 		})
 	}
+	if len(clones) > 0 {
+		opts = append(opts, ui.Option{Label: clonesLabel(clones), Value: uninstallClones})
+	}
 	opts = append(opts, ui.Option{
 		Label: "Config directory  " + config.Path() + " and stored credentials",
 		Value: uninstallConfig,
 	})
 	return ui.PickMany("Uninstall - what else should be removed?",
 		"Images, containers, networks and the cjx binary go either way.", opts)
+}
+
+// clonesLabel counts the clones and those that may hold work not fetched yet.
+func clonesLabel(clones []clone) string {
+	label := fmt.Sprintf("Clones            %d clone(s) that run --clone works in", len(clones))
+	unfetched := 0
+	for _, c := range clones {
+		if c.unfetched() != "-" {
+			unfetched++
+		}
+	}
+	if unfetched > 0 {
+		label += fmt.Sprintf(", %d with work not fetched yet", unfetched)
+	}
+	return label
+}
+
+// removeWorkVolumes removes the volume of every clone. Like the rest of
+// uninstall it warns and goes on.
+func removeWorkVolumes(ctx context.Context, e *engine.Engine, clones []clone) {
+	for _, c := range clones {
+		if err := engine.RemoveWorkVolume(ctx, e, c.Volume); err != nil {
+			ui.Warnf("warning: %v\n", err)
+		}
+	}
 }
