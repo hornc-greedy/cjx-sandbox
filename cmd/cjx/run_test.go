@@ -172,6 +172,21 @@ func TestBuildRunArgs(t *testing.T) {
 		}
 	})
 
+	t.Run("enforced plugin mounts read-only", func(t *testing.T) {
+		args := strings.Join(buildRunArgs(eng, sandboxRun{
+			Agent: a, Mode: m, Workdir: "/tmp/cwd",
+			Plugin: enforcedPlugin{Dir: "/home/me/rules", Policy: "/cache/policy/1.json"},
+		}), " ")
+		for _, want := range []string{
+			"/home/me/rules:/opt/cjx/plugin:ro,",
+			"/cache/policy/1.json:/etc/claude-code/managed-settings.d/50-enforced-plugin.json:ro,",
+			"CLAUDE_CODE_PLUGIN_DIRS=/opt/cjx/plugin",
+		} {
+			if !strings.Contains(args, want) {
+				t.Errorf("missing %q in %s", want, args)
+			}
+		}
+	})
 	t.Run("vm hands the agent to krun", func(t *testing.T) {
 		args := strings.Join(buildRunArgs(eng, sandboxRun{
 			runOpts: runOpts{vm: true}, Agent: a, Mode: m, Workdir: "/tmp/cwd",

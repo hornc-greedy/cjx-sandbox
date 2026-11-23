@@ -147,12 +147,13 @@ type sandboxRun struct {
 	Agent       config.Agent
 	Mode        config.Mode
 	Limits      config.Limits
-	Workdir     string    // host directory mounted at /workspace
-	Clone       workClone // the clone to work in instead, zero without --clone
-	GitEnv      []string  // the host's Git identity for commits in the clone
-	MCPPath     string    // host mcp.json, empty when the agent has none
-	NetworkArgs []string  // run flags that reach the session's Squid
-	CACert      string    // host CA certificate to trust, empty without credentials
+	Workdir     string         // host directory mounted at /workspace
+	Clone       workClone      // the clone to work in instead, zero without --clone
+	GitEnv      []string       // the host's Git identity for commits in the clone
+	MCPPath     string         // host mcp.json, empty when the agent has none
+	NetworkArgs []string       // run flags that reach the session's Squid
+	CACert      string         // host CA certificate to trust, empty without credentials
+	Plugin      enforcedPlugin // zero when the session enforces none
 }
 
 // caInSandbox holds the firewall CA certificate. caBundleInSandbox holds it
@@ -198,6 +199,13 @@ func buildRunArgs(e *engine.Engine, r sandboxRun) []string {
 	args = append(args, e.NoProxyInjectArgs()...)
 	if r.MCPPath != "" {
 		args = append(args, "-v", e.BindMount(r.MCPPath, "/tmp/cjx-mcp.json", "ro"))
+	}
+	if r.Plugin.Dir != "" {
+		// Every session that enforces the plugin mounts the same directory.
+		args = append(args,
+			"-v", e.SharedBindMount(r.Plugin.Dir, pluginInSandbox, "ro"),
+			"-v", e.BindMount(r.Plugin.Policy, pluginPolicyInSandbox, "ro"),
+			"-e", "CLAUDE_CODE_PLUGIN_DIRS="+pluginInSandbox)
 	}
 	// More than one session may mount an --add-dir path.
 	for _, d := range r.addDirs {

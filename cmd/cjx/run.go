@@ -176,6 +176,15 @@ func runSandbox(ctx context.Context, e *engine.Engine, arg string, opts runOpts)
 		return err
 	}
 
+	// Other agents do not read Claude Code's hooks.
+	var plugin enforcedPlugin
+	if agent.Name == agentNameClaude && defaults.EnforcedPlugin != "" {
+		if plugin, err = enforcePlugin(defaults.EnforcedPlugin, writableDirs(opts, cwd)); err != nil {
+			return err
+		}
+		defer func() { _ = os.Remove(plugin.Policy) }()
+	}
+
 	// Squid runs under --no-firewall too. It lets every host through then, and
 	// still adds the credentials.
 	session, err := firewall.Start(ctx, e, agent, mode, firewall.Policy{
@@ -197,6 +206,7 @@ func runSandbox(ctx context.Context, e *engine.Engine, arg string, opts runOpts)
 		Workdir: cwd, MCPPath: mcp,
 		Clone: clone, GitEnv: identityEnv(src),
 		NetworkArgs: session.AgentNetworkArgs(),
+		Plugin:      plugin,
 	}
 	if len(secrets) > 0 {
 		run.CACert = firewall.CACertPath()
@@ -268,6 +278,15 @@ func sessionAccess(agent config.Agent, mode config.Mode) ([]string, []firewall.S
 		hosts = append(hosts, l.Hosts...)
 	}
 	return hosts, append(secrets, logins...), nil
+}
+
+// writableDirs returns the host directories a session can write to. --rw
+// excludes --clone, so the project is always one of them.
+func writableDirs(opts runOpts, project string) []string {
+	if !opts.rw {
+		return nil
+	}
+	return append([]string{project}, opts.addDirs...)
 }
 
 func confirmNoFirewall() error {

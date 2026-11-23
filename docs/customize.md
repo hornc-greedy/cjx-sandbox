@@ -53,6 +53,10 @@ It never falls back to a weaker sandbox. `--vm=false` or `--clone=false` turns
 the setting off for that run. `cjx config` shows the values under *Show
 configuration*.
 
+`enforced_plugin = "/path/to/plugin"` makes every Claude Code session run the
+hooks of that plugin, read-only, and no other hooks. The path must be absolute.
+With `--rw` cjx refuses a project or `--add-dir` path that holds the plugin.
+
 ## Add an agent
 
 Add to `~/.config/cjx/agents.local.toml`. The block below is an illustrative template, not a working agent - replace the install URL and adjust env/allowlist for the real agent you want to add:
