@@ -154,10 +154,13 @@ func sessionCheckout(src cloneSource, branch string) engine.Checkout {
 	return engine.Checkout{Dir: engine.BranchWorktree(branch), Branch: branch, Start: start}
 }
 
+// lockDir holds the worktree locks of the clone on volume.
+func lockDir(volume string) string { return filepath.Join(config.CacheDir(), "work", volume) }
+
 // lockWorktree keeps every other session out of the worktree at dir until the
 // lock is released. The lock goes with the process, so a crash frees it.
 func lockWorktree(volume, dir string) (*flock.Flock, error) {
-	file := filepath.Join(config.CacheDir(), "work", volume, strings.TrimPrefix(dir, engine.WorkMount+"/")+".lock")
+	file := filepath.Join(lockDir(volume), strings.TrimPrefix(dir, engine.WorkMount+"/")+".lock")
 	if err := os.MkdirAll(filepath.Dir(file), 0o700); err != nil {
 		return nil, err
 	}

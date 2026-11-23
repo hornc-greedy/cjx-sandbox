@@ -3,9 +3,11 @@ package engine
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"fmt"
 	"io"
 	"os/exec"
+	"strings"
 )
 
 // WorkMount is where a container mounts a work volume.
@@ -77,6 +79,54 @@ func CreateWorkVolume(ctx context.Context, e *Engine, volume, path string) error
 	return nil
 }
 
+// A WorkVolume is a clone and the host project it clones.
+type WorkVolume struct {
+	Name    string
+	Project string // the project's path on the host
+}
+
+// WorkVolumes lists the work volume of every project and agent. The labels come
+// from the JSON listing, since the template of volume ls does not index them.
+func (e *Engine) WorkVolumes(ctx context.Context) ([]WorkVolume, error) {
+	cmd := exec.CommandContext(ctx, bin, "volume", "ls", "--filter", "label="+WorkVolumeLabel, "--format", "json")
+	var stderr bytes.Buffer
+	cmd.Stderr = &stderr
+	out, err := cmd.Output()
+	if err != nil {
+		return nil, fmt.Errorf("list the work volumes: %w\n%s", err, stderr.String())
+	}
+	var listed []struct {
+		Name   string
+		Labels map[string]string
+	}
+	if err := json.Unmarshal(out, &listed); err != nil {
+		return nil, fmt.Errorf("read the list of work volumes: %w", err)
+	}
+	volumes := make([]WorkVolume, 0, len(listed))
+	for _, v := range listed {
+		volumes = append(volumes, WorkVolume{Name: v.Name, Project: v.Labels[WorkVolumeLabel]})
+	}
+	return volumes, nil
+}
+
+// Branches returns the tip of every branch in the clone on volume, keyed by
+// branch name.
+func Branches(ctx context.Context, e *Engine, volume, image string) (map[string]string, error) {
+	cmd := exec.CommandContext(ctx, bin, e.branchesArgs(volume, image)...)
+	var stderr bytes.Buffer
+	cmd.Stderr = &stderr
+	out, err := cmd.Output()
+	if err != nil {
+		return nil, fmt.Errorf("read the branches of %s: %w\n%s", volume, err, stderr.String())
+	}
+	branches := map[string]string{}
+	for line := range strings.Lines(string(out)) {
+		tip, name, _ := strings.Cut(strings.TrimRight(line, "\n"), " ")
+		branches[name] = tip
+	}
+	return branches, nil
+}
+
 // addWorktreeScript checks out a branch once. Later starts leave the agent's
 // tree and branch as they are.
 const addWorktreeScript = `[ -e "$1" ] || git -C ` + repoDir + ` worktree add --quiet -b "$2" "$1" "$3"`
@@ -109,6 +159,16 @@ func (e *Engine) uploadPackArgs(volume, image string) []string {
 	args = append(args, e.SecurityArgs()...)
 	return append(args, "-v", volume+":"+WorkMount+":ro",
 		"--entrypoint", "git-upload-pack", image, repoDir)
+}
+
+// branchesArgs returns the run arguments that list the clone's branches. The
+// volume is mounted read-only.
+func (e *Engine) branchesArgs(volume, image string) []string {
+	args := []string{"run", "--rm", "--network", "none"}
+	args = append(args, identity...)
+	args = append(args, e.SecurityArgs()...)
+	return append(args, "-v", volume+":"+WorkMount+":ro", "--entrypoint", "git", image,
+		"-C", repoDir, "for-each-ref", "--format=%(objectname) %(refname:short)", "refs/heads")
 }
 
 // addWorktreeArgs returns the run arguments of the checkout. Path and branches

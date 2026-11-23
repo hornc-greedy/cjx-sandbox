@@ -52,7 +52,7 @@ func newRoot() *cobra.Command {
 	root.CompletionOptions.DisableDefaultCmd = true
 	// The menu and --help keep the registration order.
 	cobra.EnableCommandSorting = false
-	root.AddCommand(runCmd(), statusCmd(), configCmd(), updateCmd(),
+	root.AddCommand(runCmd(), statusCmd(), cloneCmd(), configCmd(), updateCmd(),
 		pruneCmd(), exportCmd(), importCmd(), uninstallCmd(), installCmd())
 	return root
 }

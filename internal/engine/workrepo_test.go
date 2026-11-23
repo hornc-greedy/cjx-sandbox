@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"maps"
 	"slices"
 	"strings"
 	"testing"
@@ -75,6 +76,34 @@ func TestCreateWorkVolume(t *testing.T) {
 	}
 	if !c.Got("volume create --ignore --label cjx.project=/home/u/x cjx-work-claude-x") {
 		t.Errorf("CreateWorkVolume(cjx-work-claude-x, /home/u/x) ran %v, want a labelled volume create", c.All())
+	}
+}
+
+// Every work volume comes back with the project its label names.
+func TestWorkVolumes(t *testing.T) {
+	enginetest.Fake(t, `volume ls --filter label=cjx.project --format json=>[{"Name": "cjx-work-claude-a-1", "Driver": "local", "Labels": {"cjx.project": "/home/u/a"}}, {"Name": "cjx-work-codex-b-2", "Labels": {"cjx.project": "/home/u/my b", "other": "x"}}]`)
+	got, err := New().WorkVolumes(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []WorkVolume{{"cjx-work-claude-a-1", "/home/u/a"}, {"cjx-work-codex-b-2", "/home/u/my b"}}
+	if !slices.Equal(got, want) {
+		t.Errorf("WorkVolumes() = %v, want %v", got, want)
+	}
+}
+
+// The branches are read with the volume mounted read-only and no network.
+func TestBranches(t *testing.T) {
+	c := enginetest.Fake(t, "run --rm --network none=>1111 main|2222 feat/x")
+	got, err := Branches(t.Context(), New(), "cjx-work-claude-x", "img")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := map[string]string{"main": "1111", "feat/x": "2222"}; !maps.Equal(got, want) {
+		t.Errorf("Branches() = %v, want %v", got, want)
+	}
+	if call := c.All()[0]; !strings.Contains(call, "cjx-work-claude-x:/work:ro --entrypoint git img") {
+		t.Errorf("Branches ran %s, want the volume read-only", call)
 	}
 }
 
