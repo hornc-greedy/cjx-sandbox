@@ -18,7 +18,7 @@ RUN curl -fsSL https://deb.nodesource.com/setup_26.x | bash - \
 
 RUN groupadd -g 1000 agent \
     && useradd -m -u 1000 -g 1000 -s /bin/bash agent \
-    && mkdir -p /opt/cjx/stash /etc/claude-code \
+    && mkdir -p /opt/cjx/stash /etc/claude-code/managed-settings.d \
     && chown -R agent:agent /opt/cjx/stash
 
 COPY --chmod=755 entrypoint.sh /usr/local/bin/entrypoint.sh
