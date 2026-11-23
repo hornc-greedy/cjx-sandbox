@@ -38,6 +38,8 @@ func runCmd() *cobra.Command {
 	}
 	cmd.Flags().BoolVar(&opts.rw, "rw", false,
 		"Mount the project directory read-write (default: read-only)")
+	cmd.Flags().BoolVar(&opts.clone, "clone", false,
+		"Work in a Git clone of the project instead of mounting it")
 	cmd.Flags().BoolVar(&opts.shell, "shell", false,
 		"Start an interactive bash shell instead of the agent")
 	cmd.Flags().BoolVar(&opts.noFirewall, "no-firewall", false,
@@ -50,11 +52,14 @@ func runCmd() *cobra.Command {
 		"Mount an extra host `directory` into the sandbox at the same path (repeatable)")
 	// The menu reads this mark too.
 	_ = cmd.MarkFlagDirname("add-dir")
+	// The clone is always writable, and the project is not mounted.
+	cmd.MarkFlagsMutuallyExclusive("clone", "rw")
 	return cmd
 }
 
 type runOpts struct {
 	rw         bool
+	clone      bool
 	shell      bool
 	noFirewall bool
 	vm         bool
@@ -78,6 +83,12 @@ func runSandbox(ctx context.Context, e *engine.Engine, arg string, opts runOpts)
 		return err
 	}
 	opts.addDirs = addDirs
+	var src cloneSource
+	if opts.clone {
+		if src, err = findCloneSource(ctx); err != nil {
+			return err
+		}
+	}
 
 	if err := config.SeedAllowlist(); err != nil {
 		return err
@@ -125,6 +136,13 @@ func runSandbox(ctx context.Context, e *engine.Engine, arg string, opts runOpts)
 		return err
 	}
 
+	var workVolume string
+	if opts.clone {
+		if workVolume, err = prepareClone(ctx, e, agent, src); err != nil {
+			return err
+		}
+	}
+
 	mcp, err := mcpConfigPath(agent)
 	if err != nil {
 		return err
@@ -148,6 +166,7 @@ func runSandbox(ctx context.Context, e *engine.Engine, arg string, opts runOpts)
 
 	run := sandboxRun{
 		runOpts: opts, Agent: agent, Mode: mode, Workdir: cwd, MCPPath: mcp,
+		WorkVolume: workVolume, GitEnv: identityEnv(src),
 		NetworkArgs: session.AgentNetworkArgs(),
 	}
 	if len(secrets) > 0 {

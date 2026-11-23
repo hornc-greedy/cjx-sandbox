@@ -66,3 +66,29 @@ func TestUploadPack(t *testing.T) {
 		}
 	}
 }
+
+// The volume names the project it clones, and a second start keeps it.
+func TestCreateWorkVolume(t *testing.T) {
+	c := enginetest.Fake(t, "volume create=>cjx-work-claude-x")
+	if err := CreateWorkVolume(t.Context(), New(), "cjx-work-claude-x", "/home/u/x"); err != nil {
+		t.Fatal(err)
+	}
+	if !c.Got("volume create --ignore --label cjx.project=/home/u/x cjx-work-claude-x") {
+		t.Errorf("CreateWorkVolume(cjx-work-claude-x, /home/u/x) ran %v, want a labelled volume create", c.All())
+	}
+}
+
+// The branch name reaches the script as an argument, never as script text.
+func TestAddWorktree(t *testing.T) {
+	c := enginetest.Fake(t, "run --rm --network none=>ok")
+	if err := AddWorktree(t.Context(), New(), "v", "img", "main"); err != nil {
+		t.Fatal(err)
+	}
+	call := c.All()[0]
+	if !strings.HasSuffix(call, `"host/$1" sh main`) {
+		t.Errorf("the branch is not an argument: %s", call)
+	}
+	if !strings.Contains(call, "v:/work --entrypoint sh img") {
+		t.Errorf("the volume is not mounted: %s", call)
+	}
+}

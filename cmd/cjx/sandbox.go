@@ -127,6 +127,8 @@ type sandboxRun struct {
 	Agent       config.Agent
 	Mode        config.Mode
 	Workdir     string   // host directory mounted at /workspace
+	WorkVolume  string   // the clone to work in instead, empty without --clone
+	GitEnv      []string // the host's Git identity for commits in the clone
 	MCPPath     string   // host mcp.json, empty when the agent has none
 	NetworkArgs []string // run flags that reach the session's Squid
 	CACert      string   // host CA certificate to trust, empty without credentials
@@ -156,9 +158,12 @@ func buildRunArgs(e *engine.Engine, r sandboxRun) []string {
 		"--hostname=cjx",
 		"--tmpfs", "/tmp:size=512m",
 		"-v", config.VolumeName(a, m) + ":/home/agent",
-		"-v", e.BindMount(r.Workdir, workspaceDir, mountMode),
-		"-w", workspaceDir,
 		"-e", "CJX_AGENT=" + a.Name,
+	}
+	if r.WorkVolume != "" {
+		args = append(args, "-v", r.WorkVolume+":"+engine.WorkMount, "-w", engine.Worktree)
+	} else {
+		args = append(args, "-v", e.BindMount(r.Workdir, workspaceDir, mountMode), "-w", workspaceDir)
 	}
 	args = append(args, e.IdentityArgs()...)
 	args = append(args, e.SecurityArgs()...)
@@ -178,7 +183,7 @@ func buildRunArgs(e *engine.Engine, r sandboxRun) []string {
 	}
 	args = append(args, r.NetworkArgs...)
 	args = append(args, e.ProxyArgs()...)
-	for _, kv := range append(terminalEnv(), hostEnv(a, m)...) {
+	for _, kv := range slices.Concat(terminalEnv(), hostEnv(a, m), r.GitEnv) {
 		args = append(args, "-e", kv)
 	}
 	env := map[string]string{}

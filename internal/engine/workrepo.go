@@ -14,6 +14,9 @@ const WorkMount = "/work"
 // repoDir is the bare repository the clone mode's sessions share.
 const repoDir = WorkMount + "/repo.git"
 
+// Worktree is where the agent works in the clone.
+const Worktree = WorkMount + "/tree"
+
 // receiveBundleScript keeps the bare repository on the work volume. git init
 // leaves an existing repository as it is. git fetch reads a bundle from a file
 // only, so stdin is stored first. Only branches arrive, under
@@ -50,6 +53,33 @@ func UploadPack(ctx context.Context, e *Engine, volume, image string, in io.Read
 	return nil
 }
 
+// WorkVolumeLabel holds the host project a work volume clones.
+const WorkVolumeLabel = "cjx.project"
+
+// CreateWorkVolume creates the work volume for the project at path, or keeps
+// the one already there.
+func CreateWorkVolume(ctx context.Context, e *Engine, volume, path string) error {
+	out, err := e.Output(ctx, "volume", "create", "--ignore",
+		"--label", WorkVolumeLabel+"="+path, volume)
+	if err != nil {
+		return fmt.Errorf("create %s: %w\n%s", volume, err, out)
+	}
+	return nil
+}
+
+// addWorktreeScript checks out the branch the host sent, once. Later starts
+// leave the agent's tree and branch as they are.
+const addWorktreeScript = `[ -e ` + Worktree + ` ] || git -C ` + repoDir + ` worktree add --quiet -b "$1" ` + Worktree + ` "host/$1"`
+
+// AddWorktree gives the clone on volume a worktree on branch, starting at
+// host/<branch>, unless it has one.
+func AddWorktree(ctx context.Context, e *Engine, volume, image, branch string) error {
+	if out, err := e.Output(ctx, e.addWorktreeArgs(volume, image, branch)...); err != nil {
+		return fmt.Errorf("check out %s in %s: %w\n%s", branch, volume, err, out)
+	}
+	return nil
+}
+
 // receiveBundleArgs returns the run arguments of the fetch, which has no
 // network. Podman gives a fresh volume to the container user on its first
 // mount, so the agent user owns the repository.
@@ -70,4 +100,14 @@ func (e *Engine) uploadPackArgs(volume, image string) []string {
 	args = append(args, e.SecurityArgs()...)
 	return append(args, "-v", volume+":"+WorkMount+":ro",
 		"--entrypoint", "git-upload-pack", image, repoDir)
+}
+
+// addWorktreeArgs returns the run arguments of the checkout. The branch reaches
+// the script as an argument, never as script text.
+func (e *Engine) addWorktreeArgs(volume, image, branch string) []string {
+	args := []string{"run", "--rm", "--network", "none"}
+	args = append(args, identity...)
+	args = append(args, e.SecurityArgs()...)
+	return append(args, "-v", volume+":"+WorkMount,
+		"--entrypoint", "sh", image, "-c", addWorktreeScript, "sh", branch)
 }
