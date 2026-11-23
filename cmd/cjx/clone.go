@@ -32,7 +32,7 @@ type cloneSource struct {
 func findCloneSource(ctx context.Context) (cloneSource, error) {
 	root, err := gitOutput(ctx, "rev-parse", "--show-toplevel")
 	if err != nil {
-		return cloneSource{}, fmt.Errorf("--clone needs a Git repository: %w", err)
+		return cloneSource{}, fmt.Errorf("--clone needs a Git repository, --clone=false mounts the project instead: %w", err)
 	}
 	branch, err := gitOutput(ctx, "symbolic-ref", "--quiet", "--short", "HEAD")
 	if err != nil {

@@ -19,12 +19,18 @@ import (
 
 func runCmd() *cobra.Command {
 	var opts runOpts
+	// settings.toml sets what --vm and --clone default to, so help and the menu
+	// show them. A file that does not load fails run, not every command.
+	defaults, defaultsErr := config.LoadDefaults()
 	cmd := &cobra.Command{
 		Use:         "run [flags] [agent]",
 		Short:       "Start the sandbox and run a coding agent",
 		Annotations: map[string]string{menuEnds: ""},
 		Args:        cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
+			if defaultsErr != nil {
+				return defaultsErr
+			}
 			arg := ""
 			if len(args) == 1 {
 				arg = args[0]
@@ -38,7 +44,7 @@ func runCmd() *cobra.Command {
 	}
 	cmd.Flags().BoolVar(&opts.rw, "rw", false,
 		"Mount the project directory read-write (default: read-only)")
-	cmd.Flags().BoolVar(&opts.clone, "clone", false,
+	cmd.Flags().BoolVar(&opts.clone, "clone", defaults.Clone,
 		"Work in a Git clone of the project instead of mounting it")
 	cmd.Flags().StringVar(&opts.branch, "branch", "",
 		"With --clone, work on a branch of this `name` in a worktree of its own")
@@ -46,7 +52,7 @@ func runCmd() *cobra.Command {
 		"Start an interactive bash shell instead of the agent")
 	cmd.Flags().BoolVar(&opts.noFirewall, "no-firewall", false,
 		"Drop the allowlist and allow unrestricted network access")
-	cmd.Flags().BoolVar(&opts.vm, "vm", false,
+	cmd.Flags().BoolVar(&opts.vm, "vm", defaults.VM,
 		"Run the agent in a microVM with its own kernel (podman with crun-krun)")
 	cmd.Flags().BoolVar(&opts.selectMenu, "select", false,
 		"Re-prompt for agent and mode, ignoring the saved selection")
@@ -54,8 +60,6 @@ func runCmd() *cobra.Command {
 		"Mount an extra host `directory` into the sandbox at the same path (repeatable)")
 	// The menu reads this mark too.
 	_ = cmd.MarkFlagDirname("add-dir")
-	// The clone is always writable, and the project is not mounted.
-	cmd.MarkFlagsMutuallyExclusive("clone", "rw")
 	return cmd
 }
 
@@ -88,6 +92,10 @@ func runSandbox(ctx context.Context, e *engine.Engine, arg string, opts runOpts)
 	opts.addDirs = addDirs
 	if opts.branch != "" && !opts.clone {
 		return errors.New("--branch needs --clone")
+	}
+	// The clone is always writable, and the project is not mounted.
+	if opts.clone && opts.rw {
+		return errors.New("--rw needs --clone=false")
 	}
 	var src cloneSource
 	if opts.clone {

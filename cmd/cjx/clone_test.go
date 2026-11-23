@@ -1,6 +1,7 @@
 package main
 
 import (
+	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
@@ -122,6 +123,46 @@ func TestRunRefusesBranchWithoutClone(t *testing.T) {
 	err := runSandbox(t.Context(), mustEngine(t), "", runOpts{branch: "retry"})
 	if want := "--branch needs --clone"; err == nil || err.Error() != want {
 		t.Errorf("runSandbox with --branch retry and no --clone = %v, want %q", err, want)
+	}
+}
+
+// --rw with --clone on, from the flag or settings.toml, has no project to mount.
+func TestRunRefusesRWWithClone(t *testing.T) {
+	err := runSandbox(t.Context(), mustEngine(t), "", runOpts{clone: true, rw: true})
+	if want := "--rw needs --clone=false"; err == nil || err.Error() != want {
+		t.Errorf("runSandbox with clone and rw = %v, want %q", err, want)
+	}
+}
+
+// --clone=false turns off the clone that settings.toml turns on, so --rw may join it.
+func TestRunAcceptsRWWithCloneOff(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	cmd := runCmd()
+	args := []string{"--clone=false", "--rw"}
+	if err := cmd.ParseFlags(args); err != nil {
+		t.Fatal(err)
+	}
+	if err := cmd.ValidateFlagGroups(); err != nil {
+		t.Errorf("cjx run %v: flag groups = %v, want nil", args, err)
+	}
+}
+
+// settings.toml decides what --vm and --clone default to.
+func TestRunFlagsDefaultToSettings(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	if err := os.MkdirAll(config.Path(), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(config.Path(config.SettingsFile), []byte("vm = true\nclone = true\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	flags := runCmd().Flags()
+	for _, tc := range []struct{ name string }{{"vm"}, {"clone"}} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := flags.Lookup(tc.name).DefValue; got != "true" {
+				t.Errorf("runCmd() default of --%s with %s = true in settings.toml = %s, want true", tc.name, tc.name, got)
+			}
+		})
 	}
 }
 

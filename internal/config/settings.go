@@ -13,9 +13,11 @@ import (
 // SettingsFile holds the user's defaults for every run.
 const SettingsFile = "settings.toml"
 
-// Defaults are the limits of a run that neither its mode nor its agent sets.
-// settings.toml overrides the built-in values.
+// Defaults are what a run does when neither a flag, its mode nor its agent
+// says otherwise. settings.toml overrides the built-in values.
 type Defaults struct {
+	VM      bool   `toml:"vm"`
+	Clone   bool   `toml:"clone"`
 	CPUs    int    `toml:"cpus"`
 	Memory  string `toml:"memory"`
 	PIDs    int    `toml:"pids"`

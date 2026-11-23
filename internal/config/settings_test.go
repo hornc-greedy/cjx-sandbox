@@ -30,9 +30,9 @@ func TestLoadDefaultsWithoutFile(t *testing.T) {
 
 // A key the file leaves out keeps its built-in value.
 func TestLoadDefaultsReadsTheFile(t *testing.T) {
-	writeSettings(t, "cpus = 4\nmemory = \"8g\"\ntmp_size = \"2g\"\n")
+	writeSettings(t, "vm = true\ncpus = 4\nmemory = \"8g\"\ntmp_size = \"2g\"\n")
 	got, err := LoadDefaults()
-	want := Defaults{CPUs: 4, Memory: "8g", PIDs: 512, ShmSize: "512m", TmpSize: "2g"}
+	want := Defaults{VM: true, CPUs: 4, Memory: "8g", PIDs: 512, ShmSize: "512m", TmpSize: "2g"}
 	if err != nil || got != want {
 		t.Errorf("LoadDefaults() = %+v, %v, want %+v", got, err, want)
 	}
