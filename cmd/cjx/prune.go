@@ -1,8 +1,10 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"fmt"
+	"slices"
 
 	"github.com/hornc-greedy/cjx-sandbox/internal/config"
 	"github.com/hornc-greedy/cjx-sandbox/internal/engine"
@@ -15,7 +17,7 @@ import (
 func pruneCmd() *cobra.Command {
 	return &cobra.Command{
 		Use:   "prune",
-		Short: "Remove images and offer to remove volumes that no agent maps to any more",
+		Short: "Remove images and offer to remove volumes that no agent or project needs any more",
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			e, err := openEngine(cmd)
 			if err != nil {
@@ -44,9 +46,49 @@ func pruneCmd() *cobra.Command {
 			if removed == 0 {
 				fmt.Println("No orphan agent images.")
 			}
-			return pruneVolumes(e, agents)
+			if err := pruneVolumes(e, agents); err != nil {
+				return err
+			}
+			return pruneClones(cmd.Context(), e, agents)
 		},
 	}
+}
+
+// pruneClones offers to delete the clones of projects whose directory is gone.
+// Nothing is preselected, since without the project nothing tells whether a
+// clone holds work not fetched yet.
+func pruneClones(ctx context.Context, e *engine.Engine, agents []config.Agent) error {
+	orphans, err := orphanClones(ctx, e, agents)
+	if err != nil {
+		return err
+	}
+	if len(orphans) == 0 {
+		fmt.Println("No clones of missing projects.")
+		return nil
+	}
+	options := make([]ui.Option, 0, len(orphans))
+	for _, c := range orphans {
+		options = append(options, ui.Option{Label: c.Volume + "  " + c.Project, Value: c.Volume})
+	}
+	picked, err := ui.PickMany("Clones of missing projects - remove which?",
+		"Their project directory is gone, so cjx cannot tell\n"+
+			"whether they hold work you have not fetched.", options)
+	if errors.Is(err, ui.ErrAborted) {
+		fmt.Println("\nKept every clone.")
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	// The pick above was the question, so removeClone does not ask again.
+	for _, c := range orphans {
+		if slices.Contains(picked, c.Volume) {
+			if err := removeClone(ctx, e, c, true); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
 }
 
 // pruneVolumes offers to delete home volumes no agent or mode maps to. Nothing

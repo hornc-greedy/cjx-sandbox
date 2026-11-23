@@ -221,15 +221,15 @@ func listClones(ctx context.Context, e *engine.Engine, agents []config.Agent) ([
 	}
 	clones := make([]clone, 0, len(volumes))
 	for _, v := range volumes {
-		c := clone{Volume: v.Name, Agent: agentOf(v.Name, agents), Project: v.Project}
-		if c.Running, err = worktreeLocked(v.Name); err != nil {
+		c, err := readClone(v, agents)
+		if err != nil {
 			return nil, err
 		}
-		if _, err := os.Stat(v.Project); errors.Is(err, fs.ErrNotExist) {
-			c.Missing = true
-		} else if c.Unfetched, err = unfetchedBranches(ctx, e, v); err != nil {
-			ui.Warnf("warning: %v\n", err)
-			c.Broken = true
+		if !c.Missing {
+			if c.Unfetched, err = unfetchedBranches(ctx, e, v); err != nil {
+				ui.Warnf("warning: %v\n", err)
+				c.Broken = true
+			}
 		}
 		clones = append(clones, c)
 	}
@@ -245,6 +245,39 @@ func unfetchedBranches(ctx context.Context, e *engine.Engine, v engine.WorkVolum
 		return nil, err
 	}
 	return missingTips(ctx, v.Project, branches)
+}
+
+// orphanClones returns the clones whose project directory no longer exists.
+func orphanClones(ctx context.Context, e *engine.Engine, agents []config.Agent) ([]clone, error) {
+	volumes, err := e.WorkVolumes(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var orphans []clone
+	for _, v := range volumes {
+		c, err := readClone(v, agents)
+		if err != nil {
+			return nil, err
+		}
+		if c.Missing {
+			orphans = append(orphans, c)
+		}
+	}
+	return orphans, nil
+}
+
+// readClone returns what cjx knows of a clone without looking into its volume:
+// the agent, the project, whether that is gone, and whether a session runs.
+func readClone(v engine.WorkVolume, agents []config.Agent) (clone, error) {
+	running, err := worktreeLocked(v.Name)
+	if err != nil {
+		return clone{}, err
+	}
+	_, err = os.Stat(v.Project)
+	return clone{
+		Volume: v.Name, Agent: agentOf(v.Name, agents), Project: v.Project,
+		Missing: errors.Is(err, fs.ErrNotExist), Running: running,
+	}, nil
 }
 
 // agentOf returns the agent whose clone volume is named, the one with the

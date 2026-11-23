@@ -224,6 +224,27 @@ func TestRemoveCloneAsksForABrokenClone(t *testing.T) {
 	}
 }
 
+// Only a clone whose project directory is gone counts as an orphan.
+func TestOrphanClones(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	t.Setenv("XDG_CACHE_HOME", t.TempDir())
+	project := t.TempDir()
+	gone := filepath.Join(t.TempDir(), "gone")
+	enginetest.Fake(t, `volume ls --filter label=cjx.project --format json=>[`+
+		`{"Name": "cjx-work-claude-here-1", "Labels": {"cjx.project": "`+project+`"}}, `+
+		`{"Name": "cjx-work-claude-gone-2", "Labels": {"cjx.project": "`+gone+`"}}]`)
+	got, err := orphanClones(t.Context(), mustEngine(t), []config.Agent{{Name: "claude"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []clone{{Volume: "cjx-work-claude-gone-2", Agent: "claude", Project: gone, Missing: true}}
+	if !slices.EqualFunc(got, want, func(a, b clone) bool {
+		return a.Volume == b.Volume && a.Agent == b.Agent && a.Project == b.Project && a.Missing == b.Missing
+	}) {
+		t.Errorf("orphanClones() = %+v, want %+v", got, want)
+	}
+}
+
 // Without its project the clone cannot tell what is fetched.
 func TestCloneUnfetched(t *testing.T) {
 	for _, tc := range []struct {

@@ -72,7 +72,8 @@ func TestUpdateSkipsAgentsNeverRun(t *testing.T) {
 func TestPruneRemovesOnlyOrphans(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 	const listed = "localhost/cjx-agent-claude:latest|localhost/cjx-agent-gone:latest"
-	c := enginetest.Fake(t, "image ls=>"+listed+";image exists=>ok;image rm=>ok")
+	c := enginetest.Fake(t, "image ls=>"+listed+";image exists=>ok;image rm=>ok"+
+		";volume ls --filter label=cjx.project --format json=>[]")
 	if err := execute(t, "prune"); err != nil {
 		t.Fatal(err)
 	}
