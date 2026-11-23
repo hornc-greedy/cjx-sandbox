@@ -67,6 +67,14 @@ server on a port the system picks cannot be reached.
 Without `crun-krun` a `--vm` run fails. It never starts a plain container in
 its place.
 
+A long session that touches many files can run out of file descriptors. The VM
+reads every file through libkrun, which keeps one descriptor open on the host
+for each file the guest kernel holds in its cache. When the host's limit of open
+files is reached, no program in the VM can open a file any more, and each fails
+with `Error 24`. This is a known limit of libkrun,
+[libkrun#505](https://github.com/libkrun/libkrun/issues/505). End the session and
+start a new one. A higher limit of open files on the host raises the ceiling.
+
 ### M1 and M2
 
 An M1 or M2 Mac cannot start a VM inside the Podman machine, so `--vm` does
