@@ -9,6 +9,7 @@ Everything user-facing lives in `~/.config/cjx/`:
 |-- ca/                     The firewall's CA, made the first time a mode uses a credential
 |-- credentials/            Stored credentials, where no system keyring answers
 |-- netrc                   Optional: HTTP Basic logins for hosts, for every agent
+|-- settings.toml           Optional: what every run defaults to, such as --vm and the limits
 \-- mcp-server/             Applied to agents with mcp = true
     |-- mcp.json            Optional: MCP servers (tools your agent can use)
     \-- Containerfile       Optional: extra container layer for those tools
@@ -17,6 +18,40 @@ Everything user-facing lives in `~/.config/cjx/`:
 `cjx config` edits the allowlist and `mcp.json` for you and validates what you type. A hostname with a port, a duplicate, or one that overlaps an entry Squid would see in the same session - your own or an agent built-in - is rejected before Squid ever sees it. `agents.local.toml` stays a hand-edited file.
 
 cjx never overwrites these without asking. The agents themselves are built into cjx, so every release brings its changes along. `agents.local.toml` only adds to them. An `[[agent]]` with a new name is added whole, and for a built-in agent it takes `[[agent.mode]]` blocks only. The built-in modes stay as they are, so a mode of your own needs a name of its own and a home volume of its own. Install, hosts and limits of a built-in agent stay with the release, so an old copy of them can never hold back a fix.
+
+## Set defaults for every run
+
+`~/.config/cjx/settings.toml` sets what `cjx run` does when you pass no flag for
+it. Every key is optional:
+
+```toml
+vm = true          # start every agent in a microVM, as --vm does
+clone = true       # work in a clone, as --clone does
+cpus = 4           # built in: 2
+memory = "8g"      # built in: 4g
+pids = 1024        # built in: 512
+shm_size = "1g"    # /dev/shm, built in: 512m
+tmp_size = "2g"    # /tmp, built in: 512m
+```
+
+`memory`, `shm_size` and `tmp_size` take a number with `b`, `k`, `m` or `g`, as
+`podman run` does. `/tmp` lives in memory and counts toward `memory`. Swap is
+off, so `memory` is all the agent gets.
+
+A flag wins over the file for one run. Turn a switch off with `=false`, such as
+`cjx run --vm=false`, and set a limit with `--cpus`, `--memory`, `--pids-limit`,
+`--shm-size` or `--tmp-size`. The menu of `cjx` ticks `--vm` and `--clone` when
+the file turns them on.
+
+A mode or an agent that sets `cpus`, `memory` or `pids` itself wins over the
+file, and a flag wins over both. None of the built-in agents sets them.
+
+cjx refuses the file when a key is unknown or a value would remove a limit,
+such as `cpus = 0` or `pids = -1`. With `vm = true` a run fails where the
+microVM cannot start, and with `clone = true` it fails outside a Git repository.
+It never falls back to a weaker sandbox. `--vm=false` or `--clone=false` turns
+the setting off for that run. `cjx config` shows the values under *Show
+configuration*.
 
 ## Add an agent
 

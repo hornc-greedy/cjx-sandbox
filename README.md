@@ -134,6 +134,8 @@ your machine and needs no sign-in. The servers stay bound to 127.0.0.1, see
 
 ## Common run flags
 
+[`settings.toml`](docs/customize.md#set-defaults-for-every-run) can turn switches such as `--vm` and `--clone` on for every run, and `--vm=false` turns one off again.
+
 | Flag | What it does |
 |---|---|
 | `--rw` | Mount your project read-write so the agent can edit files |
@@ -142,6 +144,8 @@ your machine and needs no sign-in. The servers stay bound to 127.0.0.1, see
 | `--shell` | Drop into bash inside the sandbox (handy to inspect the home volume) |
 | `--no-firewall` | Drop the allowlist so the agent reaches any host. Squid still adds credentials, and cjx asks you to confirm first |
 | `--vm` | Run the agent in a microVM with a kernel of its own; needs Podman with `crun-krun`, see [MicroVM](docs/engines.md#microvm) |
+| `--cpus N`, `--memory SIZE`, `--pids-limit N` | Set the agent's CPUs, memory and processes for this run. With `--vm`, `--cpus` and `--memory` size the VM |
+| `--shm-size SIZE`, `--tmp-size SIZE` | Set the size of `/dev/shm` and `/tmp` for this run |
 | `--select` | Re-prompt for agent and mode instead of reusing your last selection |
 | `--add-dir PATH` | Mount an extra host directory into the sandbox at the same path (repeatable), read-only unless `--rw` is set. For Claude it is also passed through as `--add-dir` so the agent works with it |
 
@@ -172,7 +176,7 @@ Redirected or in CI, `cjx` prints the command list instead.
 | [Signing in](docs/sign-in.md) | First login for Claude Code, pi.dev, codex and OpenCode, and their local model modes |
 | [Working in a clone](docs/clone.md) | Letting the agent commit to a clone, fetching its work, parallel sessions, managing the clones |
 | [Volumes, archives and the microVM](docs/engines.md) | Home volumes, moving logins between machines, the microVM |
-| [Customize](docs/customize.md) | Your own agents and modes, credentials, netrc logins, local model servers, the allowlist, MCP servers |
+| [Customize](docs/customize.md) | Defaults for every run, your own agents and modes, credentials, netrc logins, local model servers, the allowlist, MCP servers |
 | [Update and uninstall](docs/update-and-uninstall.md) | Rebuilding images, removing cjx |
 | [Troubleshooting](docs/troubleshooting.md) | Error messages and what to do about them |
 | [CONTRIBUTING.md](CONTRIBUTING.md) | How cjx works inside and how to work on it |
