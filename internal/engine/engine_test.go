@@ -8,6 +8,30 @@ import (
 	"github.com/hornc-greedy/cjx-sandbox/internal/engine/enginetest"
 )
 
+// The running machine is found by its plain name, whichever is the default.
+func TestRunningMachine(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		out  string
+		want machineList
+	}{
+		{"no machines", `[]`, machineList{}},
+		{"none running", `[{"Name":"podman-machine-default","Default":true,"Running":false}]`,
+			machineList{any: true}},
+		{"another machine running", `[
+			{"Name":"podman-machine-default","Default":false,"Running":false},
+			{"Name":"cjx-test","Default":true,"Running":true}]`,
+			machineList{any: true, running: "cjx-test"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got, err := runningMachine([]byte(tc.out))
+			if err != nil || got != tc.want {
+				t.Errorf("runningMachine(%s) = %+v, %v, want %+v", tc.out, got, err, tc.want)
+			}
+		})
+	}
+}
+
 func TestBuildArgs(t *testing.T) {
 	e := New()
 

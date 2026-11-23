@@ -3,13 +3,13 @@ package engine
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net"
 	"os"
 	"os/exec"
 	"runtime"
-	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -187,19 +187,48 @@ func (e *Engine) machineReady(ctx context.Context) error {
 	if runtime.GOOS != "darwin" {
 		return nil
 	}
-	out, err := exec.CommandContext(ctx,
-		bin, "machine", "list", "--format", "{{.Running}}").Output()
+	out, err := exec.CommandContext(ctx, bin, "machine", "list", "--format", "json").Output()
 	if err != nil {
 		return nil //nolint:nilerr // a runtime without machines is not a broken one
 	}
+	machines, err := runningMachine(out)
+	if err != nil {
+		return err
+	}
 	// No machine at all means a runtime that is not machine-backed here, such as
 	// a remote CONTAINER_HOST.
-	states := strings.Fields(string(out))
-	if len(states) > 0 && !slices.Contains(states, "true") {
+	if machines.any && machines.running == "" {
 		return errors.New("no podman machine is running; start it with: podman machine start")
 	}
-	e.syncMachineTime(ctx)
+	if machines.running != "" {
+		e.syncMachineTime(ctx, machines.running)
+	}
 	return nil
+}
+
+// A machineList tells whether podman has machines and which one runs.
+type machineList struct {
+	any     bool
+	running string // the name of the running machine, empty when none runs
+}
+
+// runningMachine reads podman machine list --format json. Only the JSON form
+// gives the plain name, the template form marks the default machine with a *.
+func runningMachine(out []byte) (machineList, error) {
+	var machines []struct {
+		Name    string
+		Running bool
+	}
+	if err := json.Unmarshal(out, &machines); err != nil {
+		return machineList{}, fmt.Errorf("read podman machine list: %w", err)
+	}
+	list := machineList{any: len(machines) > 0}
+	for _, m := range machines {
+		if m.Running {
+			list.running = m.Name
+		}
+	}
+	return list, nil
 }
 
 // Run streams the engine's output to the terminal. Cancelling ctx kills it.
@@ -370,16 +399,18 @@ func listArgs(kind Object) []string {
 	return nil
 }
 
-// syncMachineTime sets the macOS VM clock to the host's. A suspended VM drifts,
-// and TLS in the container then fails with a certificate that is not yet valid.
-func (e *Engine) syncMachineTime(ctx context.Context) {
+// syncMachineTime sets the clock of the macOS VM name to the host's. A
+// suspended VM drifts, and TLS in the container then fails with a certificate
+// that is not yet valid. podman machine ssh without a name goes to
+// podman-machine-default, whatever runs.
+func (e *Engine) syncMachineTime(ctx context.Context, name string) {
 	if runtime.GOOS != "darwin" {
 		return
 	}
 	timed, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
 	epoch := strconv.FormatInt(time.Now().Unix(), 10)
-	cmd := exec.CommandContext(timed, bin, "machine", "ssh", "sudo", "date", "-s", "@"+epoch)
+	cmd := exec.CommandContext(timed, bin, "machine", "ssh", name, "sudo", "date", "-s", "@"+epoch)
 	out, err := cmd.CombinedOutput()
 	if err != nil {
 		ui.Warnf("warning: could not sync podman machine clock: %v\n%s", err, out)
