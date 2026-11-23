@@ -304,16 +304,25 @@ func decodeAgents(path string, data []byte) ([]Agent, error) {
 	if err != nil {
 		return nil, fmt.Errorf("parse %s: %w", path, err)
 	}
-	// An unknown key is a typo whose setting would silently not apply. For
-	// allow_hosts that means a firewall that blocks.
-	if unknown := md.Undecoded(); len(unknown) > 0 {
-		keys := make([]string, 0, len(unknown))
-		for _, k := range unknown {
-			keys = append(keys, k.String())
-		}
-		return nil, fmt.Errorf("%s: unknown key(s): %s", path, strings.Join(keys, ", "))
+	if err := refuseUnknownKeys(path, md); err != nil {
+		return nil, err
 	}
 	return cfg.Agents, nil
+}
+
+// refuseUnknownKeys fails on a key the file at path sets that nothing reads.
+// Such a key is a typo whose setting would silently not apply. For allow_hosts
+// that means a firewall that blocks.
+func refuseUnknownKeys(path string, md toml.MetaData) error {
+	unknown := md.Undecoded()
+	if len(unknown) == 0 {
+		return nil
+	}
+	keys := make([]string, 0, len(unknown))
+	for _, k := range unknown {
+		keys = append(keys, k.String())
+	}
+	return fmt.Errorf("%s: unknown key(s): %s", path, strings.Join(keys, ", "))
 }
 
 // agentKeys lists the keys each [[agent]] block sets, in file order. A key set
