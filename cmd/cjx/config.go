@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"fmt"
 	"maps"
 	"os"
@@ -215,6 +216,7 @@ func configSummary(
 		indent + fmt.Sprintf("vm %t, clone %t", d.VM, d.Clone),
 		indent + fmt.Sprintf("cpus %d, memory %s, pids %d, shm_size %s, tmp_size %s",
 			d.CPUs, d.Memory, d.PIDs, d.ShmSize, d.TmpSize),
+		indent + "enforced_plugin " + cmp.Or(d.EnforcedPlugin, "none"),
 		indent + "a mode or agent that sets cpus, memory or pids wins",
 		"",
 		"Agents       built in, plus " + describePath(config.Path(config.LocalAgentsFile)) +

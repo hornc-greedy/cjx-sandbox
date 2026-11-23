@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
+	"path/filepath"
 	"regexp"
 
 	"github.com/BurntSushi/toml"
@@ -18,6 +19,9 @@ const SettingsFile = "settings.toml"
 type Defaults struct {
 	VM    bool `toml:"vm"`
 	Clone bool `toml:"clone"`
+	// EnforcedPlugin is the host directory of a Claude Code plugin whose
+	// hooks a Claude session runs as managed hooks, empty for none.
+	EnforcedPlugin string `toml:"enforced_plugin"`
 	Limits
 }
 
@@ -46,6 +50,14 @@ func LoadDefaults() (Defaults, error) {
 	}
 	if err := d.Validate(); err != nil {
 		return Defaults{}, fmt.Errorf("%s: %w", path, err)
+	}
+	// A relative path would depend on the directory cjx starts in.
+	if d.EnforcedPlugin != "" && !filepath.IsAbs(d.EnforcedPlugin) {
+		return Defaults{}, fmt.Errorf("%s: enforced_plugin = %q, want an absolute path",
+			path, d.EnforcedPlugin)
+	}
+	if d.EnforcedPlugin != "" {
+		d.EnforcedPlugin = filepath.Clean(d.EnforcedPlugin)
 	}
 	return d, nil
 }

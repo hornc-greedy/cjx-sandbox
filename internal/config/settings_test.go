@@ -38,6 +38,15 @@ func TestLoadDefaultsReadsTheFile(t *testing.T) {
 	}
 }
 
+// The path comes back clean, so a comparison with another path holds.
+func TestLoadDefaultsReadsTheEnforcedPlugin(t *testing.T) {
+	writeSettings(t, "enforced_plugin = \"/home/me//agent-rules/\"\n")
+	got, err := LoadDefaults()
+	if want := "/home/me/agent-rules"; err != nil || got.EnforcedPlugin != want {
+		t.Errorf("LoadDefaults().EnforcedPlugin = %q, %v, want %q", got.EnforcedPlugin, err, want)
+	}
+}
+
 func TestLoadDefaultsRefuses(t *testing.T) {
 	for _, tc := range []struct {
 		name    string
@@ -50,6 +59,7 @@ func TestLoadDefaultsRefuses(t *testing.T) {
 		{"memory without unit", "memory = \"4096\"\n", `memory = "4096"`},
 		{"shm size in gigabytes", "shm_size = \"1GB\"\n", `shm_size = "1GB"`},
 		{"empty tmp size", "tmp_size = \"\"\n", `tmp_size = ""`},
+		{"relative plugin", "enforced_plugin = \"skills\"\n", `enforced_plugin = "skills"`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			writeSettings(t, tc.content)

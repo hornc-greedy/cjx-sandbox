@@ -24,6 +24,7 @@ func TestConfigSummary(t *testing.T) {
 		"Config dir   ", "Cache dir    ",
 		"Settings     ", "settings.toml (not created yet) (edit by hand)",
 		"vm true, clone false", "cpus 4, memory 8g, pids 512, shm_size 1g, tmp_size 2g",
+		"enforced_plugin none",
 		"Agents       built in, plus ", "agents.local.toml", "(edit by hand)",
 		// nothing has been seeded in this temp HOME, and the summary must say so
 		"(not created yet)",
