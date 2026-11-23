@@ -9,5 +9,17 @@
       "Read(//**/.env.*)",
       "Read(//**/secrets/**)"
     ]
+  },
+  "sandbox": {
+    "enabled": true,
+    "failIfUnavailable": true,
+    "allowUnsandboxedCommands": false,
+    "enableWeakerNestedSandbox": true,
+    "filesystem": {
+      "allowWrite": ["~/.cache", "~/.npm", "~/go"]
+    },
+    "network": {
+      "allowedDomains": ["*"]
+    }
   }
 }
