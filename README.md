@@ -14,9 +14,10 @@ $ cjx
 ┃ cjx
 ┃ > run        Start the sandbox and run a coding agent
 ┃   status     Show sandbox image, volume, and session status
+┃   clone      List or remove the clones that run --clone works in
 ┃   config     View and edit the files under ~/.config/cjx
 ┃   update     Pull base images and rebuild the sandbox images
-┃   prune      Remove images and offer to remove volumes that no agent maps to any more
+┃   prune      Remove images and offer to remove volumes that no agent or project needs any more
 ┃   export     Write an agent's home volume to an archive
 ┃   import     Restore an agent's home volume from an archive
 ┃   uninstall  Remove the sandbox images, sessions, and (optionally) your saved agent data
@@ -34,6 +35,7 @@ $ cjx
 ┃ run options
 ┃ space answers the line under the cursor · enter runs run
 ┃ > [ ] --add-dir      Mount an extra host directory into the sandbox at the same path (repeatable)
+┃   [ ] --clone        Work in a Git clone of the project instead of mounting it
 ┃   [ ] --no-firewall  Drop the allowlist and allow unrestricted network access
 ┃   [x] --rw           Mount the project directory read-write (default: read-only)
 ┃   [ ] --select       Re-prompt for agent and mode, ignoring the saved selection
@@ -47,7 +49,7 @@ Starting agent...
 
 LLM-driven agents read your prompt, your repo, and the web - and then act on what they think you wanted. cjx puts a hard boundary between that "act" step and your laptop:
 
-- **Project read-only by default.** The agent can read your code, but cannot rewrite a file unless you pass `--rw`.
+- **Project read-only by default.** The agent can read your code, but cannot rewrite a file unless you pass `--rw`. With `--clone` your project is not mounted at all, and the agent commits to a [clone](docs/clone.md) you fetch from.
 - **Allow-listed network.** All outbound HTTPS traffic goes through an in-network [Squid](http://www.squid-cache.org/) proxy. Any host that isn't on the allowlist is rejected.
 - **No host privileges.** Container runs unprivileged, dropped capabilities, read-only rootfs, capped CPU / memory / PIDs. The daemonless rootless Podman runtime itself has no privileges either.
 - **Credentials stay outside.** A mode with a [credential](docs/customize.md#add-a-credential), such as the built-in Claude Code token mode, gives the agent only the placeholder `proxy-managed`. Squid adds the stored value on the way to the API host, so the agent can use the token but never read it. HTTP Basic logins from [`~/.config/cjx/netrc`](docs/customize.md#sign-in-to-hosts-with-a-netrc-file) work the same way for every agent.
@@ -57,7 +59,7 @@ LLM-driven agents read your prompt, your repo, and the web - and then act on wha
 | Boundary | Container (default) | `cjx run --vm` |
 |---|---|---|
 | Kernel | Shared with the host (on macOS, with the Podman machine) | A guest kernel of its own in a [libkrun](https://github.com/containers/libkrun) microVM |
-| Project | Read-only unless `--rw` | Read-only unless `--rw` |
+| Project | Read-only unless `--rw`, not mounted with `--clone` | Read-only unless `--rw`, not mounted with `--clone` |
 | Network | Squid allowlist, port 443 only | Squid allowlist, port 443 only |
 | Privileges | No capabilities, read-only root, capped CPU / memory / PIDs | The same, inside the VM |
 | Credentials | Placeholder in the agent, value added by Squid | Placeholder in the agent, value added by Squid |
@@ -135,6 +137,8 @@ your machine and needs no sign-in. The servers stay bound to 127.0.0.1, see
 | Flag | What it does |
 |---|---|
 | `--rw` | Mount your project read-write so the agent can edit files |
+| `--clone` | Let the agent commit to a Git clone of your project instead of mounting it, see [Working in a clone](docs/clone.md) |
+| `--branch NAME` | With `--clone`, work on the branch `NAME` in a worktree of its own, for a second session in the same project |
 | `--shell` | Drop into bash inside the sandbox (handy to inspect the home volume) |
 | `--no-firewall` | Drop the allowlist so the agent reaches any host. Squid still adds credentials, and cjx asks you to confirm first |
 | `--vm` | Run the agent in a microVM with a kernel of its own; needs Podman with `crun-krun`, see [MicroVM](docs/engines.md#microvm) |
@@ -152,18 +156,21 @@ Redirected or in CI, `cjx` prints the command list instead.
 | `cjx install` | Once - copies the binary to `~/.local/bin/cjx` and says so if that directory is not on your `PATH`. Images build lazily on first `cjx run`. |
 | `cjx run [agent]` | Each time you want to start the agent. |
 | `cjx update` | To pull newer base/firewall images and `--no-cache` rebuild every per-agent image you have built. |
-| `cjx prune` | Remove per-agent images no agent maps to any more, then offer to remove home volumes nothing maps to either. |
+| `cjx clone ls` | List the clones of `--clone` with their project, status and the branches not fetched yet. |
+| `cjx clone rm [name...]` | Remove clones and their remotes, asking first when work is not fetched yet. |
+| `cjx prune` | Remove per-agent images no agent maps to any more, then offer to remove home volumes nothing maps to either and clones whose project is gone. |
 | `cjx status` | Show whether base/firewall/per-agent images exist, list home-volumes and running sessions. |
 | `cjx config` | Interactive menu for the allowlist, MCP servers and stored credentials, plus a view of the configuration cjx would load. |
 | `cjx export [volume]` | Write one agent home volume to a `.tar.gz` archive; with no argument it asks which volume. |
 | `cjx import [archive]` | Restore a home volume from such an archive, asking first when the volume is already there. |
-| `cjx uninstall` | First lets you tick which of cache-dir / volumes / config to delete as well, then removes session containers, networks, images and `~/.local/bin/cjx`. |
+| `cjx uninstall` | First lets you tick which of cache-dir / volumes / clones / config to delete as well, then removes session containers, networks, images, the remotes of the clones and `~/.local/bin/cjx`. |
 
 ## Documentation
 
 | Page | What it covers |
 |---|---|
 | [Signing in](docs/sign-in.md) | First login for Claude Code, pi.dev, codex and OpenCode, and their local model modes |
+| [Working in a clone](docs/clone.md) | Letting the agent commit to a clone, fetching its work, parallel sessions, managing the clones |
 | [Volumes, archives and the microVM](docs/engines.md) | Home volumes, moving logins between machines, the microVM |
 | [Customize](docs/customize.md) | Your own agents and modes, credentials, netrc logins, local model servers, the allowlist, MCP servers |
 | [Update and uninstall](docs/update-and-uninstall.md) | Rebuilding images, removing cjx |
