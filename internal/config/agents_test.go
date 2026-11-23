@@ -52,7 +52,7 @@ func TestLoadAgentsEmbeddedDefault(t *testing.T) {
 }
 
 func TestResolve(t *testing.T) {
-	d := Defaults{CPUs: 2, Memory: "4g", PIDs: 512, ShmSize: "1g", TmpSize: "2g"}
+	d := Limits{CPUs: 2, Memory: "4g", PIDs: 512, ShmSize: "1g", TmpSize: "2g"}
 	cases := []struct {
 		name string
 		a    Agent

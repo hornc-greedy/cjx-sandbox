@@ -69,15 +69,15 @@ const CredentialPlaceholder = "proxy-managed"
 
 // Limits are the resources of one run.
 type Limits struct {
-	CPUs    int
-	Memory  string
-	PIDs    int
-	ShmSize string
-	TmpSize string
+	CPUs    int    `toml:"cpus"`
+	Memory  string `toml:"memory"`
+	PIDs    int    `toml:"pids"`
+	ShmSize string `toml:"shm_size"`
+	TmpSize string `toml:"tmp_size"`
 }
 
 // Resolve folds mode over agent over the defaults.
-func Resolve(a Agent, m Mode, d Defaults) Limits {
+func Resolve(a Agent, m Mode, d Limits) Limits {
 	return Limits{
 		CPUs:    cmp.Or(m.CPUs, a.CPUs, d.CPUs),
 		Memory:  cmp.Or(m.Memory, a.Memory, d.Memory),

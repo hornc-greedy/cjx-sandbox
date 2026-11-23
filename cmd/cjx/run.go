@@ -189,7 +189,7 @@ func runSandbox(ctx context.Context, e *engine.Engine, arg string, opts runOpts)
 	}
 
 	run := sandboxRun{
-		runOpts: opts, Agent: agent, Mode: mode, Limits: config.Resolve(agent, mode, defaults),
+		runOpts: opts, Agent: agent, Mode: mode, Limits: config.Resolve(agent, mode, defaults.Limits),
 		Workdir: cwd, MCPPath: mcp,
 		Clone: clone, GitEnv: identityEnv(src),
 		NetworkArgs: session.AgentNetworkArgs(),
