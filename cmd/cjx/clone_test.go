@@ -126,6 +126,15 @@ func TestRunRefusesBranchWithoutClone(t *testing.T) {
 	}
 }
 
+// A branch name Git refuses fails before cjx builds or starts anything.
+func TestRunRefusesABadBranchName(t *testing.T) {
+	t.Chdir(newRepo(t))
+	err := runSandbox(t.Context(), mustEngine(t), "", runOpts{clone: true, branch: "a..b"})
+	if want := `--branch "a..b" is no valid branch name`; err == nil || err.Error() != want {
+		t.Errorf("runSandbox with --branch a..b = %v, want %q", err, want)
+	}
+}
+
 // --rw with --clone on, from the flag or settings.toml, has no project to mount.
 func TestRunRefusesRWWithClone(t *testing.T) {
 	err := runSandbox(t.Context(), mustEngine(t), "", runOpts{clone: true, rw: true})
