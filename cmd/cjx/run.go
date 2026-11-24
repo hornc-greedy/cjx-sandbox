@@ -131,23 +131,9 @@ func runSandbox(ctx context.Context, e *engine.Engine, arg string, opts runOpts)
 		return err
 	}
 	opts.addDirs = addDirs
-	if opts.branch != "" && !opts.clone {
-		return errors.New("--branch needs --clone")
-	}
-	// The clone is always writable, and the project is not mounted.
-	if opts.clone && opts.rw {
-		return errors.New("--rw needs --clone=false")
-	}
-	var src cloneSource
-	if opts.clone {
-		if src, err = findCloneSource(ctx); err != nil {
-			return err
-		}
-	}
-	if opts.branch != "" {
-		if err := validateBranchName(ctx, opts.branch); err != nil {
-			return err
-		}
+	src, err := resolveCloneSource(ctx, opts)
+	if err != nil {
+		return err
 	}
 
 	if err := config.SeedAllowlist(); err != nil {
@@ -240,6 +226,31 @@ func runSandbox(ctx context.Context, e *engine.Engine, arg string, opts runOpts)
 	}
 	args := buildRunArgs(e, run)
 	return e.RunInteractive(ctx, engine.ProxyEnv(session.ProxyURL()), args...)
+}
+
+// resolveCloneSource returns what the session clones, the zero source without
+// --clone.
+func resolveCloneSource(ctx context.Context, opts runOpts) (cloneSource, error) {
+	if !opts.clone {
+		if opts.branch != "" {
+			return cloneSource{}, errors.New("--branch needs --clone")
+		}
+		return cloneSource{}, nil
+	}
+	// The clone is always writable, and the project is not mounted.
+	if opts.rw {
+		return cloneSource{}, errors.New("--rw needs --clone=false")
+	}
+	src, err := findCloneSource(ctx)
+	if err != nil {
+		return cloneSource{}, err
+	}
+	if opts.branch != "" {
+		if err := validateBranchName(ctx, opts.branch); err != nil {
+			return cloneSource{}, err
+		}
+	}
+	return src, nil
 }
 
 func confirmNoFirewall() error {
