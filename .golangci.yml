@@ -13,6 +13,7 @@ linters:
     - govet
     - staticcheck
     - ineffassign
+    - unused
     - copyloopvar
     - nilerr
     - makezero
