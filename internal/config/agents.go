@@ -183,56 +183,74 @@ func validateAgents(agents []Agent) error {
 	if len(agents) == 0 {
 		return errors.New("no agents defined")
 	}
-	check := func(kind, value string, optional bool) error {
-		if optional && value == "" {
-			return nil
-		}
-		if !nameRE.MatchString(value) {
-			return fmt.Errorf("invalid %s %q (must match %s)", kind, value, nameRE)
-		}
-		return nil
-	}
-	// Modes may share their agent's volume, but a volume a mode names itself is
-	// that mode's alone, since two logins in one home would overwrite each other.
-	type use struct {
-		agent, mode string
-		own         bool
-	}
-	uses := map[string]use{}
 	names := map[string]bool{}
 	for _, a := range agents {
-		if err := check("agent name", a.Name, false); err != nil {
+		if err := validateAgent(a); err != nil {
 			return err
 		}
 		if names[a.Name] {
 			return fmt.Errorf("agent %q is defined twice", a.Name)
 		}
 		names[a.Name] = true
-		if err := check("agent volume", a.Volume, true); err != nil {
+	}
+	return validateVolumes(agents)
+}
+
+func validateAgent(a Agent) error {
+	if err := validateName("agent name", a.Name); err != nil {
+		return err
+	}
+	if a.Volume != "" {
+		if err := validateName("agent volume", a.Volume); err != nil {
 			return err
 		}
-		if len(a.Modes) == 0 {
-			return fmt.Errorf("agent %q: no modes defined", a.Name)
+	}
+	if len(a.Modes) == 0 {
+		return fmt.Errorf("agent %q: no modes defined", a.Name)
+	}
+	seen := map[string]bool{}
+	for _, m := range a.Modes {
+		if err := validateName("mode name", m.Name); err != nil {
+			return err
 		}
-		seen := map[string]bool{}
+		if m.Volume != "" {
+			if err := validateName("mode volume", m.Volume); err != nil {
+				return err
+			}
+		}
+		if a.Volume == "" && m.Volume == "" {
+			return fmt.Errorf(
+				"agent %q mode %q: volume must be set on agent or mode", a.Name, m.Name)
+		}
+		if seen[m.Name] {
+			return fmt.Errorf("agent %q: mode %q is defined twice", a.Name, m.Name)
+		}
+		if err := validateMode(m); err != nil {
+			return fmt.Errorf("agent %q mode %q: %w", a.Name, m.Name, err)
+		}
+		seen[m.Name] = true
+	}
+	return nil
+}
+
+func validateName(kind, value string) error {
+	if !nameRE.MatchString(value) {
+		return fmt.Errorf("invalid %s %q (must match %s)", kind, value, nameRE)
+	}
+	return nil
+}
+
+// validateVolumes rejects a home volume two modes would share. Modes may share
+// their agent's volume, but a volume a mode names itself is that mode's alone,
+// since two logins in one home would overwrite each other.
+func validateVolumes(agents []Agent) error {
+	type use struct {
+		agent, mode string
+		own         bool
+	}
+	uses := map[string]use{}
+	for _, a := range agents {
 		for _, m := range a.Modes {
-			if err := check("mode name", m.Name, false); err != nil {
-				return err
-			}
-			if err := check("mode volume", m.Volume, true); err != nil {
-				return err
-			}
-			if a.Volume == "" && m.Volume == "" {
-				return fmt.Errorf(
-					"agent %q mode %q: volume must be set on agent or mode", a.Name, m.Name)
-			}
-			if seen[m.Name] {
-				return fmt.Errorf("agent %q: mode %q is defined twice", a.Name, m.Name)
-			}
-			if err := validateMode(m); err != nil {
-				return fmt.Errorf("agent %q mode %q: %w", a.Name, m.Name, err)
-			}
-			seen[m.Name] = true
 			vol := VolumeName(a, m)
 			here := use{agent: a.Name, mode: m.Name, own: m.Volume != ""}
 			if prev, ok := uses[vol]; ok && (prev.agent != a.Name || prev.own || here.own) {
