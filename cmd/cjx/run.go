@@ -139,27 +139,13 @@ func runSandbox(ctx context.Context, e *engine.Engine, arg string, opts runOpts)
 	if err := config.SeedAllowlist(); err != nil {
 		return err
 	}
-	agents, err := config.LoadAgents()
-	if err != nil {
-		return err
-	}
 	defaults, err := config.LoadDefaults()
 	if err != nil {
 		return err
 	}
-	agent, mode, err := resolveSelection(agents, arg, opts.selectMenu)
+	agent, mode, err := selectAgentMode(ctx, arg, opts.selectMenu)
 	if err != nil {
 		return err
-	}
-
-	config.SaveSelection(agent, mode)
-
-	if mode.ModelFlag != "" {
-		model, err := localModel(ctx, agent, mode, opts.selectMenu)
-		if err != nil {
-			return err
-		}
-		mode.Args = append(slices.Clone(mode.Args), mode.ModelFlag, model)
 	}
 
 	// Prompt before the image build, not after it.
@@ -242,6 +228,28 @@ func resolveCloneSource(ctx context.Context, opts runOpts) (cloneSource, error) 
 		}
 	}
 	return src, nil
+}
+
+// selectAgentMode returns the agent and mode to run and saves them as the
+// selection. A mode that runs a local model gets the model as an argument.
+func selectAgentMode(ctx context.Context, arg string, forceMenu bool) (config.Agent, config.Mode, error) {
+	agents, err := config.LoadAgents()
+	if err != nil {
+		return config.Agent{}, config.Mode{}, err
+	}
+	agent, mode, err := resolveSelection(agents, arg, forceMenu)
+	if err != nil {
+		return config.Agent{}, config.Mode{}, err
+	}
+	config.SaveSelection(agent, mode)
+	if mode.ModelFlag != "" {
+		model, err := localModel(ctx, agent, mode, forceMenu)
+		if err != nil {
+			return config.Agent{}, config.Mode{}, err
+		}
+		mode.Args = append(slices.Clone(mode.Args), mode.ModelFlag, model)
+	}
+	return agent, mode, nil
 }
 
 // sessionAccess returns the hosts the session may reach and the secrets it sends
