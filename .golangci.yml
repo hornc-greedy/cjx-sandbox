@@ -59,6 +59,8 @@ linters:
       # Domain values get real consts.
       ignore-string-values:
         - '^(--format|--network|--tmpfs|docker|image|podman|\{\{\.Name\}\})$'
+    gocyclo:
+      min-complexity: 20
     revive:
       enable-default-rules: true
 
