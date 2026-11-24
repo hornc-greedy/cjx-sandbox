@@ -120,6 +120,26 @@ func terminalEnv() []string {
 	return out
 }
 
+// modeEnv returns the variables m sets, with a placeholder for every credential.
+// A host variable that host_env names replaces the value in env.
+func modeEnv(m config.Mode) []string {
+	env := map[string]string{}
+	maps.Copy(env, m.Env)
+	for _, name := range m.HostEnv {
+		if v, ok := os.LookupEnv(name); ok {
+			env[name] = v
+		}
+	}
+	out := make([]string, 0, len(env)+len(m.Credentials))
+	for _, name := range slices.Sorted(maps.Keys(env)) {
+		out = append(out, name+"="+env[name])
+	}
+	for _, c := range m.Credentials {
+		out = append(out, c.Env+"="+config.CredentialPlaceholder)
+	}
+	return out
+}
+
 // A sandboxRun is one agent invocation. Named fields keep its strings from
 // being swapped at the call site.
 type sandboxRun struct {
@@ -185,21 +205,8 @@ func buildRunArgs(e *engine.Engine, r sandboxRun) []string {
 	}
 	args = append(args, r.NetworkArgs...)
 	args = append(args, e.ProxyArgs()...)
-	for _, kv := range slices.Concat(terminalEnv(), hostEnv(a, m), r.GitEnv) {
+	for _, kv := range slices.Concat(terminalEnv(), hostEnv(a, m), r.GitEnv, modeEnv(m)) {
 		args = append(args, "-e", kv)
-	}
-	env := map[string]string{}
-	maps.Copy(env, m.Env)
-	for _, name := range m.HostEnv {
-		if v, ok := os.LookupEnv(name); ok {
-			env[name] = v
-		}
-	}
-	for _, name := range slices.Sorted(maps.Keys(env)) {
-		args = append(args, "-e", name+"="+env[name])
-	}
-	for _, c := range m.Credentials {
-		args = append(args, "-e", c.Env+"="+config.CredentialPlaceholder)
 	}
 	if r.CACert != "" {
 		// Every session of a credential mode mounts the same file.
