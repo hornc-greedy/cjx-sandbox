@@ -43,27 +43,17 @@ func uninstallCmd() *cobra.Command {
 				return err
 			}
 
-			for _, c := range e.Names(engine.Container, firewall.SquidContainerPrefix) {
-				e.Remove(engine.Container, c)
-			}
-			for _, c := range e.Names(engine.Container, firewall.AgentContainerPrefix) {
-				e.Remove(engine.Container, c)
-			}
-			for _, n := range e.Names(engine.Network, firewall.NetworkPrefix) {
-				e.Remove(engine.Network, n)
-			}
+			removeAll(e, engine.Container, firewall.SquidContainerPrefix)
+			removeAll(e, engine.Container, firewall.AgentContainerPrefix)
+			removeAll(e, engine.Network, firewall.NetworkPrefix)
 			// The sessions are gone, so no clone is mounted any more.
 			if slices.Contains(picked, uninstallClones) {
 				removeWorkVolumes(cmd.Context(), e, clones)
 			}
 			// A remote stops working without cjx, so it goes either way.
 			removeRemotes(cmd.Context(), clones)
-			for _, img := range e.Names(engine.Image, image.UserPrefix) {
-				e.Remove(engine.Image, img)
-			}
-			for _, img := range e.Names(engine.Image, image.AgentPrefix) {
-				e.Remove(engine.Image, img)
-			}
+			removeAll(e, engine.Image, image.UserPrefix)
+			removeAll(e, engine.Image, image.AgentPrefix)
 			e.Remove(engine.Image, image.Base)
 			e.Remove(engine.Image, image.Firewall)
 
@@ -89,6 +79,13 @@ func uninstallCmd() *cobra.Command {
 			fmt.Println("\nUninstall complete.")
 			return nil
 		},
+	}
+}
+
+// removeAll removes every object of the kind whose name starts with prefix.
+func removeAll(e *engine.Engine, kind engine.Object, prefix string) {
+	for _, name := range e.Names(kind, prefix) {
+		e.Remove(kind, name)
 	}
 }
 

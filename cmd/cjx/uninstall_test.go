@@ -4,6 +4,7 @@ import (
 	"os/exec"
 	"testing"
 
+	"github.com/hornc-greedy/cjx-sandbox/internal/engine"
 	"github.com/hornc-greedy/cjx-sandbox/internal/engine/enginetest"
 )
 
@@ -26,6 +27,20 @@ func TestRemoveRemotes(t *testing.T) {
 	}
 	if out, err := exec.Command("git", "-C", gone, "remote").Output(); err != nil || string(out) != "cjx-claude\n" {
 		t.Errorf("remotes of the project marked gone = %q, %v, want cjx-claude kept", out, err)
+	}
+}
+
+// Only the objects of the kind that start with the prefix are removed.
+func TestRemoveAll(t *testing.T) {
+	calls := enginetest.Fake(t, "network ls=>cjx-net-1|cjx-net-2|other;network rm=>ok")
+	removeAll(mustEngine(t), engine.Network, "cjx-net-")
+	for _, want := range []string{"network rm cjx-net-1", "network rm cjx-net-2"} {
+		if !calls.Got(want) {
+			t.Errorf("removeAll ran %v, want %s", calls.All(), want)
+		}
+	}
+	if calls.Got("network rm other") {
+		t.Errorf("removeAll ran %v, want other kept", calls.All())
 	}
 }
 
