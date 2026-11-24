@@ -163,19 +163,10 @@ func runSandbox(ctx context.Context, e *engine.Engine, arg string, opts runOpts)
 	}
 
 	// Prompt before the image build, not after it.
-	secrets, err := modeSecrets(mode)
+	hosts, secrets, err := sessionAccess(agent, mode)
 	if err != nil {
 		return err
 	}
-	logins, err := netrcSecrets()
-	if err != nil {
-		return err
-	}
-	hosts := allowlistFor(agent, mode)
-	for _, l := range logins {
-		hosts = append(hosts, l.Hosts...)
-	}
-	secrets = append(secrets, logins...)
 
 	cwd, err := os.Getwd()
 	if err != nil {
@@ -251,6 +242,24 @@ func resolveCloneSource(ctx context.Context, opts runOpts) (cloneSource, error) 
 		}
 	}
 	return src, nil
+}
+
+// sessionAccess returns the hosts the session may reach and the secrets it sends
+// them, from the agent, its mode and the netrc logins.
+func sessionAccess(agent config.Agent, mode config.Mode) ([]string, []firewall.Secret, error) {
+	secrets, err := modeSecrets(mode)
+	if err != nil {
+		return nil, nil, err
+	}
+	logins, err := netrcSecrets()
+	if err != nil {
+		return nil, nil, err
+	}
+	hosts := allowlistFor(agent, mode)
+	for _, l := range logins {
+		hosts = append(hosts, l.Hosts...)
+	}
+	return hosts, append(secrets, logins...), nil
 }
 
 func confirmNoFirewall() error {
