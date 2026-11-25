@@ -439,7 +439,7 @@ func (l layer) build(ctx context.Context, e *engine.Engine, extraArgs ...string)
 func wrapContainerfile(parent, containerfile string) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "FROM %s\n", parent)
-	for _, line := range strings.Split(containerfile, "\n") {
+	for line := range strings.SplitSeq(containerfile, "\n") {
 		if strings.HasPrefix(strings.ToUpper(strings.TrimSpace(line)), "FROM ") {
 			continue
 		}
@@ -462,7 +462,7 @@ func PruneDangling(ctx context.Context, e *engine.Engine) {
 		ui.Warnf("warning: prune dangling images: %v\n%s", err, out)
 		return
 	}
-	for _, line := range strings.Split(strings.TrimSpace(string(out)), "\n") {
+	for line := range strings.SplitSeq(strings.TrimSpace(string(out)), "\n") {
 		if strings.HasPrefix(line, "Total reclaimed space:") {
 			fmt.Println(line)
 		}

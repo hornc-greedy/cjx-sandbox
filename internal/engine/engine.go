@@ -356,7 +356,7 @@ func (e *Engine) ImageSizes() map[string]string {
 		return nil
 	}
 	sizes := map[string]string{}
-	for _, line := range strings.Split(strings.TrimSpace(string(out)), "\n") {
+	for line := range strings.SplitSeq(strings.TrimSpace(string(out)), "\n") {
 		name, size, ok := strings.Cut(line, "\t")
 		if ok {
 			sizes[name] = size
@@ -376,7 +376,7 @@ func (e *Engine) namesFrom(listArgs []string, prefix string) []string {
 		return nil
 	}
 	var names []string
-	for _, n := range strings.Fields(string(out)) {
+	for n := range strings.FieldsSeq(string(out)) {
 		if strings.HasPrefix(n, prefix) {
 			names = append(names, n)
 		}

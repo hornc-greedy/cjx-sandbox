@@ -261,7 +261,7 @@ func writeSessionAllowlist(dir string, hosts []string) error {
 	seen := map[string]bool{}
 	var lines []string
 	add := func(raw []byte) {
-		for _, ln := range strings.Split(string(raw), "\n") {
+		for ln := range strings.SplitSeq(string(raw), "\n") {
 			entry := squidEntry(ln)
 			if entry == "" || seen[entry] {
 				continue

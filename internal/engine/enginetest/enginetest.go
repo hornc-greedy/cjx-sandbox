@@ -78,7 +78,7 @@ func (c *Calls) Got(prefix string) bool {
 // then asserts on something that no longer happens.
 func (c *Calls) checkAllMatched(t *testing.T, script string) {
 	t.Helper()
-	for _, rule := range strings.Split(script, ";") {
+	for rule := range strings.SplitSeq(script, ";") {
 		if rule == "" {
 			continue
 		}
@@ -102,7 +102,7 @@ func reply(script string) int {
 			_ = f.Close()
 		}
 	}
-	for _, rule := range strings.Split(script, ";") {
+	for rule := range strings.SplitSeq(script, ";") {
 		prefix, out, _ := strings.Cut(rule, "=>")
 		if !strings.HasPrefix(args, prefix) {
 			continue
