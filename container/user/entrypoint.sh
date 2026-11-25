@@ -1,7 +1,7 @@
 #!/bin/bash
 set -euo pipefail
 
-# Bootstrap home from /etc/skel on first run, using a sentinel so that
+# Set up home from /etc/skel on first run, using a sentinel so that
 # removing ~/.bashrc later doesn't trigger reseeding
 sentinel="$HOME/.cjx-bootstrapped"
 if [ ! -e "$sentinel" ] && [ -d /etc/skel ]; then
