@@ -125,11 +125,11 @@ func TestBuildRunArgs(t *testing.T) {
 		})
 		var mount string
 		for i, arg := range args {
-			if arg == "-v" && i+1 < len(args) && strings.Contains(args[i+1], ":/workspace:") {
+			if arg == "-v" && i+1 < len(args) && strings.HasPrefix(args[i+1], "/tmp/cwd:/work/cwd-") {
 				mount = args[i+1]
 			}
 		}
-		if !strings.Contains(mount, ":/workspace:rw,") {
+		if !strings.HasSuffix(mount, ":rw,Z") {
 			t.Errorf("rw flag did not produce rw mount; got %q", mount)
 		}
 	})
@@ -139,11 +139,11 @@ func TestBuildRunArgs(t *testing.T) {
 		})
 		var mount string
 		for i, arg := range args {
-			if arg == "-v" && i+1 < len(args) && strings.Contains(args[i+1], ":/workspace:") {
+			if arg == "-v" && i+1 < len(args) && strings.HasPrefix(args[i+1], "/tmp/cwd:/work/cwd-") {
 				mount = args[i+1]
 			}
 		}
-		if !strings.Contains(mount, ":/workspace:ro,") {
+		if !strings.HasSuffix(mount, ":ro,Z") {
 			t.Errorf("default mount not read-only; got %q", mount)
 		}
 	})
@@ -275,7 +275,7 @@ func TestValidateAddDirTarget(t *testing.T) {
 	}
 	bad := []string{
 		"/", "/usr", "/bin", "/etc", "/opt", "/proc",
-		"/var", "/home", "/home/agent", "/workspace", "/tmp",
+		"/var", "/home", "/home/agent", "/work", "/tmp",
 	}
 	for _, p := range bad {
 		if err := validateAddDirTarget(p); err == nil {

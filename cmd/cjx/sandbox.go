@@ -19,10 +19,7 @@ import (
 // agentNameClaude is the only agent that takes --add-dir.
 const agentNameClaude = "claude"
 
-const (
-	usrDir       = "/usr"
-	workspaceDir = "/workspace"
-)
+const usrDir = "/usr"
 
 // An --add-dir target may not equal one of these or be a parent of one.
 // A child path is allowed.
@@ -31,7 +28,7 @@ const (
 var reservedMountTargets = []string{
 	usrDir, "/bin", "/sbin", "/lib", "/lib64", "/etc", "/var",
 	"/proc", "/sys", "/dev", "/run", "/boot", "/root", "/opt",
-	"/home/agent", workspaceDir, "/tmp",
+	"/home/agent", engine.WorkMount, "/tmp",
 }
 
 // validateAddDirTarget rejects an absolute path that would collide with a
@@ -147,7 +144,7 @@ type sandboxRun struct {
 	Agent       config.Agent
 	Mode        config.Mode
 	Limits      config.Limits
-	Workdir     string         // host directory mounted at /workspace
+	Workdir     string         // host directory of the project
 	Clone       workClone      // the clone to work in instead, zero without --clone
 	GitEnv      []string       // the host's Git identity for commits in the clone
 	MCPPath     string         // host mcp.json, empty when the agent has none
@@ -186,7 +183,8 @@ func buildRunArgs(e *engine.Engine, r sandboxRun) []string {
 	if r.Clone.Volume != "" {
 		args = append(args, "-v", r.Clone.Volume+":"+engine.WorkMount, "-w", r.Clone.Worktree)
 	} else {
-		args = append(args, "-v", e.BindMount(r.Workdir, workspaceDir, mountMode), "-w", workspaceDir)
+		project := projectInSandbox(r.Workdir)
+		args = append(args, "-v", e.BindMount(r.Workdir, project, mountMode), "-w", project)
 	}
 	args = append(args, e.IdentityArgs()...)
 	args = append(args, e.SecurityArgs()...)

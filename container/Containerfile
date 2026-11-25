@@ -32,6 +32,6 @@ ENV HOME=/home/agent
 ENV NPM_CONFIG_PREFIX="/home/agent/.local"
 ENV PATH="/home/agent/.local/bin:/usr/local/bin:/usr/bin:/bin"
 
-WORKDIR /workspace
+WORKDIR /home/agent
 ENTRYPOINT ["/usr/local/bin/entrypoint.sh"]
 CMD ["/bin/bash"]
