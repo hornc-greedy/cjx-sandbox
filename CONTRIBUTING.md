@@ -28,7 +28,7 @@ CI also vets the macOS build with `GOOS=darwin GOARCH=arm64 go vet ./...` and
 checks for known vulnerabilities with `go tool govulncheck ./...`. It lints the
 Containerfiles with hadolint (`.hadolint.yaml`).
 
-Lint and file hygiene run as [pre-commit](https://pre-commit.com) hooks: `golangci-lint` (it reads `.golangci.yml`), shellcheck on the container scripts, gitleaks, and the YAML/JSON/TOML and whitespace checks. CI runs the same set as its own `pre-commit` job; run `pre-commit install` once after cloning to get them on each commit instead of in CI.
+Lint and file hygiene run as [pre-commit](https://pre-commit.com) hooks: `golangci-lint` (it reads `.golangci.yml`), shellcheck on the container scripts, hadolint, gitleaks, and the YAML/JSON/TOML and whitespace checks. The hadolint hook needs [hadolint](https://github.com/hadolint/hadolint) installed. CI runs the same set as its own `pre-commit` job, apart from hadolint, which has a job of its own. Run `pre-commit install` once after cloning to get them on each commit instead of in CI.
 
 ## Pull requests
 

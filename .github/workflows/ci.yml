@@ -18,7 +18,10 @@ jobs:
         with:
           python-version: "3.x"
       - run: pip install pre-commit
+      # hadolint has a job of its own below.
       - run: pre-commit run --all-files --show-diff-on-failure
+        env:
+          SKIP: hadolint
 
   go:
     runs-on: ubuntu-latest

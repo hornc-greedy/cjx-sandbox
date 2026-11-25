@@ -24,6 +24,11 @@ repos:
     rev: v0.11.0.1-1
     hooks:
       - id: shellcheck
+  # The hook runs the installed hadolint. examples/tools holds one.
+  - repo: https://github.com/hadolint/hadolint
+    rev: v2.15.1
+    hooks:
+      - id: hadolint
   - repo: https://github.com/gitleaks/gitleaks
     rev: v8.30.1
     hooks:
