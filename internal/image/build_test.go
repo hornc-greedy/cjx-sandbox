@@ -1,6 +1,8 @@
 package image
 
 import (
+	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -77,7 +79,7 @@ func TestEnsureMCPRetagsWhenThereIsNothingToStack(t *testing.T) {
 // new release of an agent does not rebuild it.
 func TestEnsureMCPSkipsWhenNothingDrifted(t *testing.T) {
 	dir := writeMCPContainerfile(t)
-	want, err := userDriftHash(dir, "sha256:base")
+	want, err := layerDriftHash(os.DirFS(dir), "sha256:base")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -95,7 +97,7 @@ func TestEnsureMCPSkipsWhenNothingDrifted(t *testing.T) {
 // A base image other than the one the MCP layer was built on rebuilds it.
 func TestEnsureMCPRebuildsOnAnotherBase(t *testing.T) {
 	dir := writeMCPContainerfile(t)
-	stale, err := userDriftHash(dir, "sha256:older")
+	stale, err := layerDriftHash(os.DirFS(dir), "sha256:older")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -153,7 +155,7 @@ func TestEnsureAgentSkipsWhenNothingDrifted(t *testing.T) {
 	c := enginetest.Fake(t, "image exists=>ok"+
 		";image inspect --format {{.Id}}=>sha256:base"+
 		";image inspect --format {{index .Config.Labels=>"+want)
-	if _, err := EnsureAgent(t.Context(), podmanEngine(t), a); err != nil {
+	if err := EnsureAgent(t.Context(), podmanEngine(t), a); err != nil {
 		t.Fatal(err)
 	}
 	if c.Got("build") {
@@ -162,26 +164,61 @@ func TestEnsureAgentSkipsWhenNothingDrifted(t *testing.T) {
 }
 
 // A missing image is built, and the caller is told, so it can reclaim the
-// superseded user layer.
-func TestEnsureAgentReportsARebuild(t *testing.T) {
-	c := enginetest.Fake(t, "image exists=>;image inspect=>sha256:base;build=>ok")
-	rebuilt, err := EnsureAgent(t.Context(), podmanEngine(t), claude())
+// superseded images.
+func TestEnsureUserReportsARebuild(t *testing.T) {
+	c := enginetest.Fake(t, "image exists=>;image inspect=>sha256:agent;build=>ok")
+	rebuilt, err := EnsureUser(t.Context(), podmanEngine(t), claude())
 	if err != nil {
 		t.Fatal(err)
 	}
 	if !rebuilt {
-		t.Error("a build happened and EnsureAgent reported none")
+		t.Error("a build happened and EnsureUser reported none")
 	}
-	if !c.Got("build") {
-		t.Errorf("no build: %v", c.All())
+	if calls := strings.Join(c.All(), "\n"); !strings.Contains(calls, "-t "+UserTag(claude())) {
+		t.Errorf("EnsureUser without an image ran %s, want a build of %s", calls, UserTag(claude()))
+	}
+}
+
+// The user image stays while neither its files nor the agent image change.
+func TestEnsureUserSkipsWhenNothingDrifted(t *testing.T) {
+	buildCtx, err := fs.Sub(container.UserFS, "user")
+	if err != nil {
+		t.Fatal(err)
+	}
+	want, err := layerDriftHash(buildCtx, "sha256:agent")
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := enginetest.Fake(t, "image exists=>ok"+
+		";image inspect --format {{.Id}} "+AgentTag(claude())+"=>sha256:agent"+
+		";image inspect --format {{index .Config.Labels=>"+want)
+	rebuilt, err := EnsureUser(t.Context(), podmanEngine(t), claude())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rebuilt || c.Got("build") {
+		t.Errorf("EnsureUser with a matching label = %t and ran %v, want no build", rebuilt, c.All())
+	}
+}
+
+// The files of a run stay out of the base image, so a change to them rebuilds
+// only the last layer.
+func TestBaseHoldsNoRunFiles(t *testing.T) {
+	for _, name := range []string{"entrypoint.sh", "managed-settings.json"} {
+		if _, err := fs.Stat(container.BaseFS, name); !errors.Is(err, fs.ErrNotExist) {
+			t.Errorf("fs.Stat(BaseFS, %s) = %v, want fs.ErrNotExist", name, err)
+		}
+		if _, err := fs.Stat(container.UserFS, "user/"+name); err != nil {
+			t.Errorf("fs.Stat(UserFS, user/%s) = %v, want the file", name, err)
+		}
 	}
 }
 
 // The user image must survive the agent rebuild: a session still running holds
-// it, and TagUser retags it right afterwards.
+// it, and EnsureUser replaces it right afterwards.
 func TestEnsureAgentLeavesTheUserImageAlone(t *testing.T) {
 	c := enginetest.Fake(t, "image exists=>;image inspect=>sha256:base;build=>ok")
-	if _, err := EnsureAgent(t.Context(), podmanEngine(t), claude()); err != nil {
+	if err := EnsureAgent(t.Context(), podmanEngine(t), claude()); err != nil {
 		t.Fatal(err)
 	}
 	if c.Got("image rm " + UserTag(claude())) {

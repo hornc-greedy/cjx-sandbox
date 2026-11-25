@@ -53,7 +53,7 @@ func updateCmd() *cobra.Command {
 				if err := image.BuildAgent(ctx, e, a, e.PullNewer(), "--no-cache"); err != nil {
 					return err
 				}
-				if err := image.TagUser(ctx, e, a); err != nil {
+				if err := image.BuildUser(ctx, e, a); err != nil {
 					return err
 				}
 				rebuilt = append(rebuilt, a.Name)

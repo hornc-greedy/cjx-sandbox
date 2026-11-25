@@ -504,7 +504,10 @@ func TestRunAgentStartsTheSandboxBehindTheFirewall(t *testing.T) {
 	at := func(prefix string) int {
 		return slices.IndexFunc(calls, func(s string) bool { return strings.HasPrefix(s, prefix) })
 	}
-	images, squid, sandbox := at("tag "), at("run -d"), at("run --rm")
+	images := slices.IndexFunc(calls, func(s string) bool {
+		return strings.Contains(s, "-t localhost/cjx-user-fixture:latest")
+	})
+	squid, sandbox := at("run -d"), at("run --rm")
 	if images < 0 || squid < images || sandbox < squid {
 		t.Fatalf("images/firewall/sandbox out of order: %v", calls)
 	}

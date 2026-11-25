@@ -21,11 +21,6 @@ RUN groupadd -g 1000 agent \
     && mkdir -p /opt/cjx/stash /etc/claude-code/managed-settings.d \
     && chown -R agent:agent /opt/cjx/stash
 
-COPY --chmod=755 entrypoint.sh /usr/local/bin/entrypoint.sh
-# The directory the next file lands in is made above: BuildKit gives a
-# directory it creates for a COPY the file's --chmod, and 644 shuts everyone out.
-COPY --chmod=644 managed-settings.json /etc/claude-code/managed-settings.json
-
 USER agent
 
 ENV HOME=/home/agent
@@ -33,5 +28,3 @@ ENV NPM_CONFIG_PREFIX="/home/agent/.local"
 ENV PATH="/home/agent/.local/bin:/usr/local/bin:/usr/bin:/bin"
 
 WORKDIR /home/agent
-ENTRYPOINT ["/usr/local/bin/entrypoint.sh"]
-CMD ["/bin/bash"]

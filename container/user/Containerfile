@@ -1,0 +1,12 @@
+# cjx replaces the FROM line with the image of the agent. These files come last,
+# so a change to them rebuilds none of the layers below.
+# hadolint ignore=DL3007
+FROM localhost/cjx-base:latest
+
+COPY --chmod=755 entrypoint.sh /usr/local/bin/entrypoint.sh
+# The base image makes the directory the next file lands in: BuildKit gives a
+# directory it creates for a COPY the file's --chmod, and 644 shuts everyone out.
+COPY --chmod=644 managed-settings.json /etc/claude-code/managed-settings.json
+
+ENTRYPOINT ["/usr/local/bin/entrypoint.sh"]
+CMD ["/bin/bash"]

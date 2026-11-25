@@ -314,14 +314,15 @@ func ensureImages(ctx context.Context, e *engine.Engine, agent config.Agent) err
 			return err
 		}
 	}
-	rebuilt, err := image.EnsureAgent(ctx, e, agent)
+	if err := image.EnsureAgent(ctx, e, agent); err != nil {
+		return err
+	}
+	rebuilt, err := image.EnsureUser(ctx, e, agent)
 	if err != nil {
 		return err
 	}
-	if err := image.TagUser(ctx, e, agent); err != nil {
-		return err
-	}
-	// The retag in TagUser leaves the superseded user image dangling.
+	// A rebuild of any layer below the user image rebuilds it as well, and leaves
+	// the superseded images dangling.
 	if rebuilt {
 		image.PruneDangling(ctx, e)
 	}

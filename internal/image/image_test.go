@@ -76,7 +76,7 @@ func TestDriftHash(t *testing.T) {
 	}
 }
 
-func TestUserDriftHash(t *testing.T) {
+func TestLayerDriftHash(t *testing.T) {
 	dir := t.TempDir()
 	must := func(err error) {
 		t.Helper()
@@ -87,34 +87,34 @@ func TestUserDriftHash(t *testing.T) {
 	must(os.WriteFile(filepath.Join(dir, "Containerfile"), []byte("FROM x\nRUN echo hi\n"), 0o644))
 	must(os.WriteFile(filepath.Join(dir, "helper.sh"), []byte("#!/bin/sh\necho helper\n"), 0o644))
 
-	got, err := userDriftHash(dir, "sha256:abc")
+	got, err := layerDriftHash(os.DirFS(dir), "sha256:abc")
 	if err != nil {
-		t.Fatalf("userDriftHash: %v", err)
+		t.Fatalf("layerDriftHash: %v", err)
 	}
-	again, err := userDriftHash(dir, "sha256:abc")
+	again, err := layerDriftHash(os.DirFS(dir), "sha256:abc")
 	if err != nil {
-		t.Fatalf("userDriftHash again: %v", err)
+		t.Fatalf("layerDriftHash again: %v", err)
 	}
 	if got != again {
-		t.Errorf("userDriftHash not stable: %q vs %q", got, again)
+		t.Errorf("layerDriftHash not stable: %q vs %q", got, again)
 	}
 
-	// Different agent digest must change the hash.
-	if h, _ := userDriftHash(dir, "sha256:def"); h == got {
-		t.Errorf("agent digest change did not affect hash")
+	// Different parent digest must change the hash.
+	if h, _ := layerDriftHash(os.DirFS(dir), "sha256:def"); h == got {
+		t.Errorf("parent digest change did not affect hash")
 	}
 
 	// Editing a helper file must change the hash.
 	must(os.WriteFile(filepath.Join(dir, "helper.sh"), []byte("#!/bin/sh\necho changed\n"), 0o644))
-	if h, _ := userDriftHash(dir, "sha256:abc"); h == got {
+	if h, _ := layerDriftHash(os.DirFS(dir), "sha256:abc"); h == got {
 		t.Errorf("helper edit did not affect hash")
 	}
 
 	// Adding a new file must change the hash.
 	must(os.WriteFile(filepath.Join(dir, "extra.txt"), []byte("more"), 0o644))
-	beforeDelete, err := userDriftHash(dir, "sha256:abc")
+	beforeDelete, err := layerDriftHash(os.DirFS(dir), "sha256:abc")
 	if err != nil {
-		t.Fatalf("userDriftHash with extra: %v", err)
+		t.Fatalf("layerDriftHash with extra: %v", err)
 	}
 	if beforeDelete == got {
 		t.Errorf("new file did not affect hash")
@@ -122,7 +122,7 @@ func TestUserDriftHash(t *testing.T) {
 
 	// Deleting an existing file must change the hash.
 	must(os.Remove(filepath.Join(dir, "helper.sh")))
-	if h, _ := userDriftHash(dir, "sha256:abc"); h == beforeDelete {
+	if h, _ := layerDriftHash(os.DirFS(dir), "sha256:abc"); h == beforeDelete {
 		t.Errorf("file delete did not affect hash")
 	}
 }

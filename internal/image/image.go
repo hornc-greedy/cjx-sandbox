@@ -51,7 +51,8 @@ func agentParent(a config.Agent) string {
 	return Base
 }
 
-// UserTag names the image a run starts, an alias of the agent image.
+// UserTag names the image a run starts, the agent image with the entrypoint and
+// the Claude Code policy on top.
 func UserTag(a config.Agent) string {
 	return UserPrefix + a.Name + ":latest"
 }
@@ -153,8 +154,8 @@ func embeddedDriftHash(fsys fs.FS) (string, error) {
 	return hex.EncodeToString(h.Sum(nil)), nil
 }
 
-func userDriftHash(buildCtxDir, parentDigest string) (string, error) {
-	h, err := hashTree(os.DirFS(buildCtxDir))
+func layerDriftHash(buildCtx fs.FS, parentDigest string) (string, error) {
+	h, err := hashTree(buildCtx)
 	if err != nil {
 		return "", err
 	}
@@ -220,23 +221,21 @@ func ensureEmbedded(
 	return build(ctx, e)
 }
 
-// EnsureAgent rebuilds the agent image when it is missing or has drifted and
-// reports whether it did. It leaves the user image to TagUser, because
-// removing it here would pull the image from under a running session.
-func EnsureAgent(ctx context.Context, e *engine.Engine, a config.Agent) (bool, error) {
-	needsBuild := !e.Exists(engine.Image, AgentTag(a))
-	if !needsBuild {
+// EnsureAgent rebuilds the agent image when it is missing or has drifted. It
+// leaves the user image to EnsureUser, because removing it here would pull the
+// image from under a running session.
+func EnsureAgent(ctx context.Context, e *engine.Engine, a config.Agent) error {
+	if e.Exists(engine.Image, AgentTag(a)) {
 		parentDigest, err := e.ImageDigest(ctx, agentParent(a))
 		if err != nil {
-			return false, err
+			return err
 		}
 		want := driftHash(a, parentDigest, agentContainerfile(a))
-		needsBuild = want != e.ImageLabel(ctx, AgentTag(a), driftHashLabel)
+		if want == e.ImageLabel(ctx, AgentTag(a), driftHashLabel) {
+			return nil
+		}
 	}
-	if !needsBuild {
-		return false, nil
-	}
-	return true, BuildAgent(ctx, e, a)
+	return BuildAgent(ctx, e, a)
 }
 
 // EnsureMCP rebuilds the MCP layer when its build context or the base image
@@ -246,7 +245,8 @@ func EnsureMCP(ctx context.Context, e *engine.Engine) error {
 	if err != nil {
 		return err
 	}
-	return l.ensure(ctx, e)
+	_, err = l.ensure(ctx, e)
+	return err
 }
 
 // BuildMCP builds the MCP layer, or retags the base image when there is nothing
@@ -259,58 +259,75 @@ func BuildMCP(ctx context.Context, e *engine.Engine, extraArgs ...string) error 
 	return l.build(ctx, e, extraArgs...)
 }
 
-func mcpLayer() (customLayer, error) {
-	dir, err := customDir("mcp-server")
-	return customLayer{Tag: MCP, Parent: Base, Dir: dir}, err
+func mcpLayer() (layer, error) {
+	buildCtx, err := customContext("mcp-server")
+	return layer{Tag: MCP, Parent: Base, Context: buildCtx}, err
 }
 
-// TagUser points the image a run starts at the agent image.
-func TagUser(ctx context.Context, e *engine.Engine, a config.Agent) error {
-	if err := e.Run(ctx, "tag", AgentTag(a), UserTag(a)); err != nil {
-		return fmt.Errorf("tag %s: %w", UserTag(a), err)
+// EnsureUser rebuilds the image a run starts when its files or the agent image
+// underneath it have changed, and reports whether it did.
+func EnsureUser(ctx context.Context, e *engine.Engine, a config.Agent) (bool, error) {
+	l, err := userLayer(a)
+	if err != nil {
+		return false, err
 	}
-	return nil
+	return l.ensure(ctx, e)
 }
 
-// A customLayer is the image a Containerfile of the user's builds on a parent.
-type customLayer struct {
-	Tag    string
-	Parent string
-	Dir    string // the build context, empty when there is nothing to stack
-}
-
-// customDir returns the directory name below the config directory, or "" when
-// it holds no Containerfile.
-func customDir(name string) (string, error) {
-	containerfile := config.Path(name, "Containerfile")
-	if _, err := os.Stat(containerfile); errors.Is(err, fs.ErrNotExist) {
-		return "", nil
-	} else if err != nil {
-		return "", err
-	}
-	return filepath.Dir(containerfile), nil
-}
-
-// ensure builds the layer when its build context or its parent has changed.
-func (l customLayer) ensure(ctx context.Context, e *engine.Engine) error {
-	if l.Dir != "" && e.Exists(engine.Image, l.Tag) {
-		hash, err := l.driftHash(ctx, e)
-		if err != nil {
-			return err
-		}
-		if hash == e.ImageLabel(ctx, l.Tag, driftHashLabel) {
-			return nil
-		}
+// BuildUser builds the image a run starts.
+func BuildUser(ctx context.Context, e *engine.Engine, a config.Agent) error {
+	l, err := userLayer(a)
+	if err != nil {
+		return err
 	}
 	return l.build(ctx, e)
 }
 
-func (l customLayer) driftHash(ctx context.Context, e *engine.Engine) (string, error) {
+func userLayer(a config.Agent) (layer, error) {
+	buildCtx, err := fs.Sub(container.UserFS, "user")
+	return layer{Tag: UserTag(a), Parent: AgentTag(a), Context: buildCtx}, err
+}
+
+// A layer is the image a Containerfile builds on a parent.
+type layer struct {
+	Tag     string
+	Parent  string
+	Context fs.FS // holds the Containerfile, nil when there is nothing to stack
+}
+
+// customContext returns the build context name below the config directory, or
+// nil when it holds no Containerfile.
+func customContext(name string) (fs.FS, error) {
+	containerfile := config.Path(name, "Containerfile")
+	if _, err := os.Stat(containerfile); errors.Is(err, fs.ErrNotExist) {
+		return nil, nil
+	} else if err != nil {
+		return nil, err
+	}
+	return os.DirFS(filepath.Dir(containerfile)), nil
+}
+
+// ensure builds the layer when its build context or its parent has changed, and
+// reports whether it did.
+func (l layer) ensure(ctx context.Context, e *engine.Engine) (bool, error) {
+	if l.Context != nil && e.Exists(engine.Image, l.Tag) {
+		hash, err := l.driftHash(ctx, e)
+		if err != nil {
+			return false, err
+		}
+		if hash == e.ImageLabel(ctx, l.Tag, driftHashLabel) {
+			return false, nil
+		}
+	}
+	return true, l.build(ctx, e)
+}
+
+func (l layer) driftHash(ctx context.Context, e *engine.Engine) (string, error) {
 	parentDigest, err := e.ImageDigest(ctx, l.Parent)
 	if err != nil {
 		return "", err
 	}
-	return userDriftHash(l.Dir, parentDigest)
+	return layerDriftHash(l.Context, parentDigest)
 }
 
 // agentContainerfile runs Install with HOME=/opt/cjx/stash so it survives the
@@ -340,8 +357,8 @@ func agentContainerfile(a config.Agent) string {
 
 // build stacks the layer on its parent with the drift hash as its label, or
 // retags the parent when there is nothing to stack.
-func (l customLayer) build(ctx context.Context, e *engine.Engine, extraArgs ...string) error {
-	if l.Dir == "" {
+func (l layer) build(ctx context.Context, e *engine.Engine, extraArgs ...string) error {
+	if l.Context == nil {
 		if err := e.Run(ctx, "tag", l.Parent, l.Tag); err != nil {
 			return fmt.Errorf("tag %s: %w", l.Tag, err)
 		}
@@ -351,21 +368,21 @@ func (l customLayer) build(ctx context.Context, e *engine.Engine, extraArgs ...s
 	if err != nil {
 		return err
 	}
-	tmp, err := os.MkdirTemp("", "cjx-build-user-*")
+	tmp, err := os.MkdirTemp("", "cjx-build-layer-*")
 	if err != nil {
 		return err
 	}
 	defer func() { _ = os.RemoveAll(tmp) }()
 
-	if err := os.CopyFS(tmp, os.DirFS(l.Dir)); err != nil {
+	if err := os.CopyFS(tmp, l.Context); err != nil {
 		return err
 	}
-	userContent, err := os.ReadFile(filepath.Join(l.Dir, "Containerfile"))
+	containerfile, err := fs.ReadFile(l.Context, "Containerfile")
 	if err != nil {
 		return err
 	}
 	wrapped := filepath.Join(tmp, "Containerfile.cjx")
-	body := []byte(wrapContainerfile(l.Parent, string(userContent)))
+	body := []byte(wrapContainerfile(l.Parent, string(containerfile)))
 	// A build context file, so world-readable is fine.
 	if err := os.WriteFile(wrapped, body, 0o644); err != nil { //nolint:gosec
 		return err
@@ -384,11 +401,11 @@ func (l customLayer) build(ctx context.Context, e *engine.Engine, extraArgs ...s
 	return nil
 }
 
-// wrapContainerfile prepends FROM <parent> and drops any FROM the user wrote.
-func wrapContainerfile(parent, userContent string) string {
+// wrapContainerfile prepends FROM <parent> and drops any FROM in containerfile.
+func wrapContainerfile(parent, containerfile string) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "FROM %s\n", parent)
-	for _, line := range strings.Split(userContent, "\n") {
+	for _, line := range strings.Split(containerfile, "\n") {
 		if strings.HasPrefix(strings.ToUpper(strings.TrimSpace(line)), "FROM ") {
 			continue
 		}
