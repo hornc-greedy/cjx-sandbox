@@ -20,10 +20,12 @@ import (
 	"github.com/hornc-greedy/cjx-sandbox/internal/ui"
 )
 
-// Base is what every other layer builds on. MCP adds the user's own layer for
-// MCP servers, or is an alias of Base. Firewall runs each session's Squid.
+// Base is what every other layer builds on. Tools adds the user's own tools for
+// every agent, and MCP the user's layer for MCP servers. Without a Containerfile
+// each is an alias of the image below. Firewall runs each session's Squid.
 const (
 	Base     = "localhost/cjx-base:latest"
+	Tools    = "localhost/cjx-tools:latest"
 	MCP      = "localhost/cjx-mcp:latest"
 	Firewall = "localhost/cjx-firewall:latest"
 )
@@ -48,7 +50,7 @@ func agentParent(a config.Agent) string {
 	if a.Mcp {
 		return MCP
 	}
-	return Base
+	return Tools
 }
 
 // UserTag names the image a run starts, the agent image with the entrypoint and
@@ -238,7 +240,33 @@ func EnsureAgent(ctx context.Context, e *engine.Engine, a config.Agent) error {
 	return BuildAgent(ctx, e, a)
 }
 
-// EnsureMCP rebuilds the MCP layer when its build context or the base image
+// EnsureTools rebuilds the tools layer when its build context or the base image
+// underneath it has changed.
+func EnsureTools(ctx context.Context, e *engine.Engine) error {
+	l, err := toolsLayer()
+	if err != nil {
+		return err
+	}
+	_, err = l.ensure(ctx, e)
+	return err
+}
+
+// BuildTools builds the tools layer, or retags the base image when there is
+// nothing to stack.
+func BuildTools(ctx context.Context, e *engine.Engine, extraArgs ...string) error {
+	l, err := toolsLayer()
+	if err != nil {
+		return err
+	}
+	return l.build(ctx, e, extraArgs...)
+}
+
+func toolsLayer() (layer, error) {
+	buildCtx, err := customContext("tools")
+	return layer{Tag: Tools, Parent: Base, Context: buildCtx}, err
+}
+
+// EnsureMCP rebuilds the MCP layer when its build context or the tools layer
 // underneath it has changed.
 func EnsureMCP(ctx context.Context, e *engine.Engine) error {
 	l, err := mcpLayer()
@@ -249,7 +277,7 @@ func EnsureMCP(ctx context.Context, e *engine.Engine) error {
 	return err
 }
 
-// BuildMCP builds the MCP layer, or retags the base image when there is nothing
+// BuildMCP builds the MCP layer, or retags the tools layer when there is nothing
 // to stack.
 func BuildMCP(ctx context.Context, e *engine.Engine, extraArgs ...string) error {
 	l, err := mcpLayer()
@@ -261,7 +289,7 @@ func BuildMCP(ctx context.Context, e *engine.Engine, extraArgs ...string) error 
 
 func mcpLayer() (layer, error) {
 	buildCtx, err := customContext("mcp-server")
-	return layer{Tag: MCP, Parent: Base, Context: buildCtx}, err
+	return layer{Tag: MCP, Parent: Tools, Context: buildCtx}, err
 }
 
 // EnsureUser rebuilds the image a run starts when its files or the agent image

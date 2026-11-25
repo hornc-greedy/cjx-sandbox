@@ -42,6 +42,9 @@ func updateCmd() *cobra.Command {
 				}
 				untouched = append(untouched, a.Name)
 			}
+			if err := image.BuildTools(ctx, e, e.PullNewer(), "--no-cache"); err != nil {
+				return err
+			}
 			if slices.ContainsFunc(todo, func(a config.Agent) bool { return a.Mcp }) {
 				if err := image.BuildMCP(ctx, e, e.PullNewer(), "--no-cache"); err != nil {
 					return err

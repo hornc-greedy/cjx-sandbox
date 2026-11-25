@@ -5,6 +5,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -85,10 +86,90 @@ func TestUpdateRefreshesTheMCPLayer(t *testing.T) {
 			if err := execute(t, "update"); err != nil {
 				t.Fatal(err)
 			}
-			if got := c.Got("tag " + image.Base + " " + image.MCP); got != tc.want {
+			if got := c.Got("tag " + image.Tools + " " + image.MCP); got != tc.want {
 				t.Errorf("update with only %s built ran %v, MCP layer refreshed = %t, want %t", tc.agent, c.All(), got, tc.want)
 			}
 		})
+	}
+}
+
+// The layers are prepared from the bottom up, since each is the parent of the
+// next.
+func TestRunPreparesTheLayersInOrder(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	c := enginetest.Fake(t, "image exists=>;image inspect=>sha256:1;build=>ok;image prune=>Total reclaimed space: 0B")
+	agent := config.Agent{Name: "x", Binary: "x", Mcp: true}
+	if err := ensureImages(t.Context(), mustEngine(t), agent); err != nil {
+		t.Fatal(err)
+	}
+	last := -1
+	for _, want := range []string{
+		"-t localhost/cjx-base:latest", "tag localhost/cjx-base:latest localhost/cjx-tools:latest",
+		"tag localhost/cjx-tools:latest localhost/cjx-mcp:latest",
+		"-t localhost/cjx-agent-x:latest", "-t localhost/cjx-user-x:latest",
+	} {
+		at := slices.IndexFunc(c.All(), func(call string) bool { return strings.Contains(call, want) })
+		if at <= last {
+			t.Errorf("ensureImages ran %q at %d, want it after %d: %v", want, at, last, c.All())
+		}
+		last = at
+	}
+}
+
+// A second run finds every label as the first one left it and builds nothing.
+func TestRunRebuildsNothingUnchanged(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	for _, name := range []string{"tools", "mcp-server"} {
+		if err := os.MkdirAll(config.Path(name), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(config.Path(name, "Containerfile"), []byte("RUN true\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	agent := config.Agent{Name: "x", Binary: "x", Mcp: true}
+	first := enginetest.Fake(t, "image exists=>;image inspect=>sha256:1;build=>ok;image prune=>Total reclaimed space: 0B")
+	if err := ensureImages(t.Context(), mustEngine(t), agent); err != nil {
+		t.Fatal(err)
+	}
+	script := "image exists=>ok;image inspect --format {{.Id}}=>sha256:1"
+	built := regexp.MustCompile(`--label cjx\.drift-hash=(\S+) -t (\S+)`)
+	for _, m := range built.FindAllStringSubmatch(strings.Join(first.All(), "\n"), -1) {
+		script += `;image inspect --format {{index .Config.Labels "cjx.drift-hash"}} ` + m[2] + "=>" + m[1]
+	}
+	second := enginetest.Fake(t, script)
+	if err := ensureImages(t.Context(), mustEngine(t), agent); err != nil {
+		t.Fatal(err)
+	}
+	if second.Got("build") || second.Got("tag") {
+		t.Errorf("the second ensureImages ran %v, want no build and no tag", second.All())
+	}
+}
+
+// update refreshes the tools before the layers on top of them.
+func TestUpdateRefreshesTheTools(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	dir := config.Path("tools")
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "Containerfile"), []byte("RUN true\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	c := enginetest.Fake(t, "image exists localhost/cjx-agent-claude:latest=>ok"+
+		";image exists=>;image inspect=>sha256:1;build=>ok;image prune=>Total reclaimed space: 0B")
+	if err := execute(t, "update"); err != nil {
+		t.Fatal(err)
+	}
+	tools := slices.IndexFunc(c.All(), func(call string) bool {
+		return strings.Contains(call, "-t "+image.Tools) && strings.Contains(call, "--no-cache")
+	})
+	mcp := slices.Index(c.All(), "tag "+image.Tools+" "+image.MCP)
+	agent := slices.IndexFunc(c.All(), func(call string) bool {
+		return strings.Contains(call, "-t localhost/cjx-agent-claude:latest")
+	})
+	if tools < 0 || mcp < tools || agent < mcp {
+		t.Errorf("update ran tools, MCP and agent at %d, %d and %d, want that order: %v", tools, mcp, agent, c.All())
 	}
 }
 
@@ -112,8 +193,11 @@ func TestRunPreparesTheMCPLayer(t *testing.T) {
 			if err := ensureImages(t.Context(), mustEngine(t), agents[i]); err != nil {
 				t.Fatal(err)
 			}
-			if got := c.Got("tag " + image.Base + " " + image.MCP); got != tc.want {
+			if got := c.Got("tag " + image.Tools + " " + image.MCP); got != tc.want {
 				t.Errorf("ensureImages for %s ran %v, MCP layer prepared = %t, want %t", tc.agent, c.All(), got, tc.want)
+			}
+			if got := c.Got("image inspect --format {{.Id}} " + image.MCP); got != tc.want {
+				t.Errorf("ensureImages for %s ran %v, agent on the MCP layer = %t, want %t", tc.agent, c.All(), got, tc.want)
 			}
 		})
 	}

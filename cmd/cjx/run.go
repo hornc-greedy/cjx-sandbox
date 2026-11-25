@@ -309,6 +309,9 @@ func ensureImages(ctx context.Context, e *engine.Engine, agent config.Agent) err
 	if err := image.EnsureFirewall(ctx, e); err != nil {
 		return err
 	}
+	if err := image.EnsureTools(ctx, e); err != nil {
+		return err
+	}
 	if agent.Mcp {
 		if err := image.EnsureMCP(ctx, e); err != nil {
 			return err

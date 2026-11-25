@@ -63,28 +63,52 @@ func TestBuildAgentStampsTheDriftHash(t *testing.T) {
 	}
 }
 
-// Without a Containerfile of the user's the MCP layer is the base image itself.
+// Without a Containerfile of the user's the tools layer is the base image itself.
+func TestEnsureToolsRetagsWhenThereIsNothingToStack(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	c := enginetest.Fake(t, "tag=>ok")
+	if err := EnsureTools(t.Context(), podmanEngine(t)); err != nil {
+		t.Fatal(err)
+	}
+	if !c.Got("tag " + Base + " " + Tools) {
+		t.Errorf("EnsureTools without a Containerfile ran %v, want a retag of %s", c.All(), Base)
+	}
+}
+
+// The tools are built from the user's Containerfile.
+func TestEnsureToolsBuildsTheContainerfile(t *testing.T) {
+	writeContainerfile(t, "tools")
+	c := enginetest.Fake(t, "image exists=>;image inspect=>sha256:base;build=>ok")
+	if err := EnsureTools(t.Context(), podmanEngine(t)); err != nil {
+		t.Fatal(err)
+	}
+	if calls := strings.Join(c.All(), "\n"); !strings.Contains(calls, "-t "+Tools) {
+		t.Errorf("EnsureTools with a Containerfile ran %s, want a build of %s", calls, Tools)
+	}
+}
+
+// Without a Containerfile of the user's the MCP layer is the tools layer itself.
 func TestEnsureMCPRetagsWhenThereIsNothingToStack(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 	c := enginetest.Fake(t, "tag=>ok")
 	if err := EnsureMCP(t.Context(), podmanEngine(t)); err != nil {
 		t.Fatal(err)
 	}
-	if !c.Got("tag " + Base + " " + MCP) {
-		t.Errorf("EnsureMCP without a Containerfile ran %v, want a retag of %s", c.All(), Base)
+	if !c.Got("tag " + Tools + " " + MCP) {
+		t.Errorf("EnsureMCP without a Containerfile ran %v, want a retag of %s", c.All(), Tools)
 	}
 }
 
-// The MCP layer stays while neither its files nor the base image change, so a
-// new release of an agent does not rebuild it.
+// The MCP layer stays while neither its files nor the tools change, so a new
+// release of an agent does not rebuild it.
 func TestEnsureMCPSkipsWhenNothingDrifted(t *testing.T) {
-	dir := writeMCPContainerfile(t)
-	want, err := layerDriftHash(os.DirFS(dir), "sha256:base")
+	dir := writeContainerfile(t, "mcp-server")
+	want, err := layerDriftHash(os.DirFS(dir), "sha256:tools")
 	if err != nil {
 		t.Fatal(err)
 	}
 	c := enginetest.Fake(t, "image exists=>ok"+
-		";image inspect --format {{.Id}} "+Base+"=>sha256:base"+
+		";image inspect --format {{.Id}} "+Tools+"=>sha256:tools"+
 		";image inspect --format {{index .Config.Labels=>"+want)
 	if err := EnsureMCP(t.Context(), podmanEngine(t)); err != nil {
 		t.Fatal(err)
@@ -94,31 +118,31 @@ func TestEnsureMCPSkipsWhenNothingDrifted(t *testing.T) {
 	}
 }
 
-// A base image other than the one the MCP layer was built on rebuilds it.
-func TestEnsureMCPRebuildsOnAnotherBase(t *testing.T) {
-	dir := writeMCPContainerfile(t)
+// Tools other than those the MCP layer was built on rebuild it.
+func TestEnsureMCPRebuildsOnOtherTools(t *testing.T) {
+	dir := writeContainerfile(t, "mcp-server")
 	stale, err := layerDriftHash(os.DirFS(dir), "sha256:older")
 	if err != nil {
 		t.Fatal(err)
 	}
 	c := enginetest.Fake(t, "image exists=>ok"+
-		";image inspect --format {{.Id}}=>sha256:base"+
+		";image inspect --format {{.Id}}=>sha256:tools"+
 		";image inspect --format {{index .Config.Labels=>"+stale+
 		";build=>ok")
 	if err := EnsureMCP(t.Context(), podmanEngine(t)); err != nil {
 		t.Fatal(err)
 	}
 	if calls := strings.Join(c.All(), "\n"); !strings.Contains(calls, "-t "+MCP) {
-		t.Errorf("EnsureMCP on another base ran %s, want a build of %s", calls, MCP)
+		t.Errorf("EnsureMCP on other tools ran %s, want a build of %s", calls, MCP)
 	}
 }
 
-// writeMCPContainerfile gives the test a home with a Containerfile for MCP
-// servers and returns its directory.
-func writeMCPContainerfile(t *testing.T) string {
+// writeContainerfile gives the test a home whose config directory holds a
+// Containerfile in name, and returns its directory.
+func writeContainerfile(t *testing.T, name string) string {
 	t.Helper()
 	t.Setenv("HOME", t.TempDir())
-	dir := config.Path("mcp-server")
+	dir := config.Path(name)
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		t.Fatal(err)
 	}
@@ -136,7 +160,7 @@ func TestAgentContainerfileParent(t *testing.T) {
 		want string
 	}{
 		{"with mcp", true, "FROM localhost/cjx-mcp:latest\n"},
-		{"without mcp", false, "FROM localhost/cjx-base:latest\n"},
+		{"without mcp", false, "FROM localhost/cjx-tools:latest\n"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			got := agentContainerfile(config.Agent{Name: "x", Mcp: tc.mcp})
