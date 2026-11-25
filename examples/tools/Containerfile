@@ -15,6 +15,9 @@ RUN apt-get update \
   && apt-get install -y --no-install-recommends gcc libc6-dev make shellcheck unzip \
   && rm -rf /var/lib/apt/lists/*
 
+# --- Containerfiles ---
+COPY --from=ghcr.io/hadolint/hadolint:v2.15.1 /bin/hadolint /usr/local/bin/hadolint
+
 # --- Go ---
 COPY --from=docker.io/library/golang:1.27.4-trixie /usr/local/go /usr/local/go
 RUN ln -s /usr/local/go/bin/go /usr/local/go/bin/gofmt /usr/local/bin/
