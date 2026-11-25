@@ -139,11 +139,12 @@ func allowlistRemove(hosts []string) error {
 
 func mcpMenu(servers map[string]config.MCPServer) error {
 	names := slices.Sorted(maps.Keys(servers))
-	title := config.MCPPath()
+	var title strings.Builder
+	title.WriteString(config.MCPPath())
 	for _, n := range names {
-		title += fmt.Sprintf("\n  %s: %s", n, servers[n])
+		fmt.Fprintf(&title, "\n  %s: %s", n, servers[n])
 	}
-	idx, err := ui.Pick(title, []string{"Add a server", "Remove a server", "Back"})
+	idx, err := ui.Pick(title.String(), []string{"Add a server", "Remove a server", "Back"})
 	if err != nil {
 		return err
 	}
