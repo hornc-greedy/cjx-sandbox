@@ -2,14 +2,11 @@ package main
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"errors"
 	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
-	"regexp"
 	"strings"
 
 	"github.com/hornc-greedy/cjx-sandbox/internal/config"
@@ -68,15 +65,9 @@ func gitOutput(ctx context.Context, args ...string) (string, error) {
 	return strings.TrimSpace(string(out)), err
 }
 
-// unsafeNameRE matches what Podman refuses in a volume name.
-var unsafeNameRE = regexp.MustCompile(`[^a-zA-Z0-9_.-]+`)
-
-// workVolumeName names the clone of one project for one agent. The hash keeps
-// two projects with the same directory name apart.
+// workVolumeName names the clone of one project for one agent.
 func workVolumeName(a config.Agent, root string) string {
-	sum := sha256.Sum256([]byte(root))
-	project := unsafeNameRE.ReplaceAllString(filepath.Base(root), "-")
-	return "cjx-work-" + a.Name + "-" + project + "-" + hex.EncodeToString(sum[:4])
+	return "cjx-work-" + a.Name + "-" + projectName(root)
 }
 
 // A workClone is the clone a session works in.
