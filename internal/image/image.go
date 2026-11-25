@@ -143,12 +143,12 @@ func embeddedDriftHash(fsys fs.FS) (string, error) {
 	return hex.EncodeToString(h.Sum(nil)), nil
 }
 
-func userDriftHash(buildCtxDir, agentDigest string) (string, error) {
+func userDriftHash(buildCtxDir, parentDigest string) (string, error) {
 	h, err := hashTree(os.DirFS(buildCtxDir))
 	if err != nil {
 		return "", err
 	}
-	_, _ = fmt.Fprintf(h, "agent=%s\n", agentDigest)
+	_, _ = fmt.Fprintf(h, "parent=%s\n", parentDigest)
 	return hex.EncodeToString(h.Sum(nil)), nil
 }
 
@@ -232,47 +232,74 @@ func EnsureAgent(ctx context.Context, e *engine.Engine, a config.Agent) (bool, e
 // EnsureUser rebuilds the user layer when its build context or the agent image
 // underneath it has changed.
 func EnsureUser(ctx context.Context, e *engine.Engine, a config.Agent) error {
-	dir, hash, err := userLayer(ctx, e, a)
+	l, err := userLayer(a)
 	if err != nil {
 		return err
 	}
-	if dir != "" && e.Exists(engine.Image, UserTag(a)) &&
-		hash == e.ImageLabel(ctx, UserTag(a), driftHashLabel) {
-		return nil
-	}
-	return stackUser(ctx, e, a, dir, hash)
+	return l.ensure(ctx, e)
 }
 
 // BuildUser stacks the user's own Containerfile on the agent image, or retags
 // when there is nothing to stack.
 func BuildUser(ctx context.Context, e *engine.Engine, a config.Agent, extraArgs ...string) error {
-	dir, hash, err := userLayer(ctx, e, a)
+	l, err := userLayer(a)
 	if err != nil {
 		return err
 	}
-	return stackUser(ctx, e, a, dir, hash, extraArgs...)
+	return l.build(ctx, e, extraArgs...)
 }
 
-// userLayer is the directory of the user's own Containerfile for a, and the
-// drift hash a build of it carries. dir is "" when a has nothing to stack.
-func userLayer(ctx context.Context, e *engine.Engine, a config.Agent) (dir, hash string, err error) {
-	// Only agents with mcp = true get the shared mcp-server layer.
+// userLayer returns the layer on the agent image of a. Only agents with
+// mcp = true get the shared mcp-server layer.
+func userLayer(a config.Agent) (customLayer, error) {
+	l := customLayer{Tag: UserTag(a), Parent: AgentTag(a)}
 	if !a.Mcp {
-		return "", "", nil
+		return l, nil
 	}
-	userCF := config.Path("mcp-server", "Containerfile")
-	if _, err := os.Stat(userCF); errors.Is(err, fs.ErrNotExist) {
-		return "", "", nil
+	var err error
+	l.Dir, err = customDir("mcp-server")
+	return l, err
+}
+
+// A customLayer is the image a Containerfile of the user's builds on a parent.
+type customLayer struct {
+	Tag    string
+	Parent string
+	Dir    string // the build context, empty when there is nothing to stack
+}
+
+// customDir returns the directory name below the config directory, or "" when
+// it holds no Containerfile.
+func customDir(name string) (string, error) {
+	containerfile := config.Path(name, "Containerfile")
+	if _, err := os.Stat(containerfile); errors.Is(err, fs.ErrNotExist) {
+		return "", nil
 	} else if err != nil {
-		return "", "", err
+		return "", err
 	}
-	agentDigest, err := e.ImageDigest(ctx, AgentTag(a))
+	return filepath.Dir(containerfile), nil
+}
+
+// ensure builds the layer when its build context or its parent has changed.
+func (l customLayer) ensure(ctx context.Context, e *engine.Engine) error {
+	if l.Dir != "" && e.Exists(engine.Image, l.Tag) {
+		hash, err := l.driftHash(ctx, e)
+		if err != nil {
+			return err
+		}
+		if hash == e.ImageLabel(ctx, l.Tag, driftHashLabel) {
+			return nil
+		}
+	}
+	return l.build(ctx, e)
+}
+
+func (l customLayer) driftHash(ctx context.Context, e *engine.Engine) (string, error) {
+	parentDigest, err := e.ImageDigest(ctx, l.Parent)
 	if err != nil {
-		return "", "", err
+		return "", err
 	}
-	dir = filepath.Dir(userCF)
-	hash, err = userDriftHash(dir, agentDigest)
-	return dir, hash, err
+	return userDriftHash(l.Dir, parentDigest)
 }
 
 // agentContainerfile runs Install with HOME=/opt/cjx/stash so it survives the
@@ -300,16 +327,18 @@ func agentContainerfile(a config.Agent) string {
 	return b.String()
 }
 
-// stackUser builds the user layer from dir with hash as its label, or retags the
-// agent image when dir is "".
-func stackUser(
-	ctx context.Context, e *engine.Engine, a config.Agent, dir, hash string, extraArgs ...string,
-) error {
-	if dir == "" {
-		if err := e.Run(ctx, "tag", AgentTag(a), UserTag(a)); err != nil {
-			return fmt.Errorf("tag %s: %w", UserTag(a), err)
+// build stacks the layer on its parent with the drift hash as its label, or
+// retags the parent when there is nothing to stack.
+func (l customLayer) build(ctx context.Context, e *engine.Engine, extraArgs ...string) error {
+	if l.Dir == "" {
+		if err := e.Run(ctx, "tag", l.Parent, l.Tag); err != nil {
+			return fmt.Errorf("tag %s: %w", l.Tag, err)
 		}
 		return nil
+	}
+	hash, err := l.driftHash(ctx, e)
+	if err != nil {
+		return err
 	}
 	tmp, err := os.MkdirTemp("", "cjx-build-user-*")
 	if err != nil {
@@ -317,37 +346,37 @@ func stackUser(
 	}
 	defer func() { _ = os.RemoveAll(tmp) }()
 
-	if err := os.CopyFS(tmp, os.DirFS(dir)); err != nil {
+	if err := os.CopyFS(tmp, os.DirFS(l.Dir)); err != nil {
 		return err
 	}
-	userContent, err := os.ReadFile(filepath.Join(dir, "Containerfile"))
+	userContent, err := os.ReadFile(filepath.Join(l.Dir, "Containerfile"))
 	if err != nil {
 		return err
 	}
 	wrapped := filepath.Join(tmp, "Containerfile.cjx")
-	body := []byte(wrapUserContainerfile(a, string(userContent)))
+	body := []byte(wrapContainerfile(l.Parent, string(userContent)))
 	// A build context file, so world-readable is fine.
 	if err := os.WriteFile(wrapped, body, 0o644); err != nil { //nolint:gosec
 		return err
 	}
 
 	args := e.BuildArgs(engine.Build{
-		Tag:           UserTag(a),
+		Tag:           l.Tag,
 		Label:         driftHashLabel + "=" + hash,
 		Containerfile: wrapped,
 		Context:       tmp,
 		Extra:         extraArgs,
 	})
 	if err := e.Run(ctx, args...); err != nil {
-		return fmt.Errorf("build %s: %w", UserTag(a), err)
+		return fmt.Errorf("build %s: %w", l.Tag, err)
 	}
 	return nil
 }
 
-// wrapUserContainerfile prepends FROM <agent-image> and drops any FROM the user wrote.
-func wrapUserContainerfile(a config.Agent, userContent string) string {
+// wrapContainerfile prepends FROM <parent> and drops any FROM the user wrote.
+func wrapContainerfile(parent, userContent string) string {
 	var b strings.Builder
-	fmt.Fprintf(&b, "FROM %s\n", AgentTag(a))
+	fmt.Fprintf(&b, "FROM %s\n", parent)
 	for _, line := range strings.Split(userContent, "\n") {
 		if strings.HasPrefix(strings.ToUpper(strings.TrimSpace(line)), "FROM ") {
 			continue
