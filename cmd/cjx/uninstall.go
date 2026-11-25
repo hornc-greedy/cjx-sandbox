@@ -54,6 +54,7 @@ func uninstallCmd() *cobra.Command {
 			removeRemotes(cmd.Context(), clones)
 			removeAll(e, engine.Image, image.UserPrefix)
 			removeAll(e, engine.Image, image.AgentPrefix)
+			e.Remove(engine.Image, image.MCP)
 			e.Remove(engine.Image, image.Base)
 			e.Remove(engine.Image, image.Firewall)
 

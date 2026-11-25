@@ -20,9 +20,11 @@ import (
 	"github.com/hornc-greedy/cjx-sandbox/internal/ui"
 )
 
-// Base is what every agent layer builds on. Firewall runs each session's Squid.
+// Base is what every other layer builds on. MCP adds the user's own layer for
+// MCP servers, or is an alias of Base. Firewall runs each session's Squid.
 const (
 	Base     = "localhost/cjx-base:latest"
+	MCP      = "localhost/cjx-mcp:latest"
 	Firewall = "localhost/cjx-firewall:latest"
 )
 
@@ -35,13 +37,21 @@ const (
 	UserPrefix  = "localhost/cjx-user-"
 )
 
-// AgentTag names the per-agent image built from the shared base.
+// AgentTag names the per-agent image.
 func AgentTag(a config.Agent) string {
 	return AgentPrefix + a.Name + ":latest"
 }
 
-// UserTag names the image a run starts. It is the agent image with the user's
-// own layer on top, or an alias of it.
+// agentParent names the image the agent image builds on. Only agents with
+// mcp = true get the layer for MCP servers.
+func agentParent(a config.Agent) string {
+	if a.Mcp {
+		return MCP
+	}
+	return Base
+}
+
+// UserTag names the image a run starts, an alias of the agent image.
 func UserTag(a config.Agent) string {
 	return UserPrefix + a.Name + ":latest"
 }
@@ -91,7 +101,7 @@ func buildEmbedded(
 
 // BuildAgent builds the agent layer and stamps its drift hash.
 func BuildAgent(ctx context.Context, e *engine.Engine, a config.Agent, extraArgs ...string) error {
-	baseDigest, err := e.ImageDigest(ctx, Base)
+	parentDigest, err := e.ImageDigest(ctx, agentParent(a))
 	if err != nil {
 		return err
 	}
@@ -109,7 +119,7 @@ func BuildAgent(ctx context.Context, e *engine.Engine, a config.Agent, extraArgs
 		return err
 	}
 
-	label := driftHashLabel + "=" + driftHash(a, baseDigest, containerfile)
+	label := driftHashLabel + "=" + driftHash(a, parentDigest, containerfile)
 	args := e.BuildArgs(engine.Build{
 		Tag: AgentTag(a), Label: label, Containerfile: cf, Context: tmp, Extra: extraArgs,
 	})
@@ -120,7 +130,7 @@ func BuildAgent(ctx context.Context, e *engine.Engine, a config.Agent, extraArgs
 	return nil
 }
 
-func driftHash(a config.Agent, baseDigest, containerfile string) string {
+func driftHash(a config.Agent, parentDigest, containerfile string) string {
 	h := sha256.New()
 	_, _ = fmt.Fprintf(h, "name=%s\n", a.Name)
 	_, _ = fmt.Fprintf(h, "binary=%s\n", a.Binary)
@@ -129,7 +139,7 @@ func driftHash(a config.Agent, baseDigest, containerfile string) string {
 	h.Write([]byte("---\n"))
 	h.Write([]byte(containerfile))
 	h.Write([]byte("---\n"))
-	_, _ = fmt.Fprintf(h, "base=%s\n", baseDigest)
+	_, _ = fmt.Fprintf(h, "parent=%s\n", parentDigest)
 	return hex.EncodeToString(h.Sum(nil))
 }
 
@@ -211,16 +221,16 @@ func ensureEmbedded(
 }
 
 // EnsureAgent rebuilds the agent image when it is missing or has drifted and
-// reports whether it did. It leaves the user layer to EnsureUser, because
+// reports whether it did. It leaves the user image to TagUser, because
 // removing it here would pull the image from under a running session.
 func EnsureAgent(ctx context.Context, e *engine.Engine, a config.Agent) (bool, error) {
 	needsBuild := !e.Exists(engine.Image, AgentTag(a))
 	if !needsBuild {
-		baseDigest, err := e.ImageDigest(ctx, Base)
+		parentDigest, err := e.ImageDigest(ctx, agentParent(a))
 		if err != nil {
 			return false, err
 		}
-		want := driftHash(a, baseDigest, agentContainerfile(a))
+		want := driftHash(a, parentDigest, agentContainerfile(a))
 		needsBuild = want != e.ImageLabel(ctx, AgentTag(a), driftHashLabel)
 	}
 	if !needsBuild {
@@ -229,36 +239,37 @@ func EnsureAgent(ctx context.Context, e *engine.Engine, a config.Agent) (bool, e
 	return true, BuildAgent(ctx, e, a)
 }
 
-// EnsureUser rebuilds the user layer when its build context or the agent image
+// EnsureMCP rebuilds the MCP layer when its build context or the base image
 // underneath it has changed.
-func EnsureUser(ctx context.Context, e *engine.Engine, a config.Agent) error {
-	l, err := userLayer(a)
+func EnsureMCP(ctx context.Context, e *engine.Engine) error {
+	l, err := mcpLayer()
 	if err != nil {
 		return err
 	}
 	return l.ensure(ctx, e)
 }
 
-// BuildUser stacks the user's own Containerfile on the agent image, or retags
-// when there is nothing to stack.
-func BuildUser(ctx context.Context, e *engine.Engine, a config.Agent, extraArgs ...string) error {
-	l, err := userLayer(a)
+// BuildMCP builds the MCP layer, or retags the base image when there is nothing
+// to stack.
+func BuildMCP(ctx context.Context, e *engine.Engine, extraArgs ...string) error {
+	l, err := mcpLayer()
 	if err != nil {
 		return err
 	}
 	return l.build(ctx, e, extraArgs...)
 }
 
-// userLayer returns the layer on the agent image of a. Only agents with
-// mcp = true get the shared mcp-server layer.
-func userLayer(a config.Agent) (customLayer, error) {
-	l := customLayer{Tag: UserTag(a), Parent: AgentTag(a)}
-	if !a.Mcp {
-		return l, nil
+func mcpLayer() (customLayer, error) {
+	dir, err := customDir("mcp-server")
+	return customLayer{Tag: MCP, Parent: Base, Dir: dir}, err
+}
+
+// TagUser points the image a run starts at the agent image.
+func TagUser(ctx context.Context, e *engine.Engine, a config.Agent) error {
+	if err := e.Run(ctx, "tag", AgentTag(a), UserTag(a)); err != nil {
+		return fmt.Errorf("tag %s: %w", UserTag(a), err)
 	}
-	var err error
-	l.Dir, err = customDir("mcp-server")
-	return l, err
+	return nil
 }
 
 // A customLayer is the image a Containerfile of the user's builds on a parent.
@@ -306,7 +317,7 @@ func (l customLayer) driftHash(ctx context.Context, e *engine.Engine) (string, e
 // home-volume overlay.
 func agentContainerfile(a config.Agent) string {
 	var b strings.Builder
-	fmt.Fprintf(&b, "FROM %s\n\n", Base)
+	fmt.Fprintf(&b, "FROM %s\n\n", agentParent(a))
 	if len(a.Packages) > 0 {
 		b.WriteString("USER root\n")
 		fmt.Fprintf(&b,

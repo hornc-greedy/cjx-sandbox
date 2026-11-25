@@ -1,6 +1,8 @@
 package image
 
 import (
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -59,15 +61,87 @@ func TestBuildAgentStampsTheDriftHash(t *testing.T) {
 	}
 }
 
-// An agent without an mcp layer gets the user tag as an alias, not a rebuild.
-func TestBuildUserRetagsWhenThereIsNothingToStack(t *testing.T) {
+// Without a Containerfile of the user's the MCP layer is the base image itself.
+func TestEnsureMCPRetagsWhenThereIsNothingToStack(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 	c := enginetest.Fake(t, "tag=>ok")
-	if err := BuildUser(t.Context(), podmanEngine(t), claude()); err != nil {
+	if err := EnsureMCP(t.Context(), podmanEngine(t)); err != nil {
 		t.Fatal(err)
 	}
-	if !c.Got("tag " + AgentTag(claude()) + " " + UserTag(claude())) {
-		t.Errorf("no retag: %v", c.All())
+	if !c.Got("tag " + Base + " " + MCP) {
+		t.Errorf("EnsureMCP without a Containerfile ran %v, want a retag of %s", c.All(), Base)
+	}
+}
+
+// The MCP layer stays while neither its files nor the base image change, so a
+// new release of an agent does not rebuild it.
+func TestEnsureMCPSkipsWhenNothingDrifted(t *testing.T) {
+	dir := writeMCPContainerfile(t)
+	want, err := userDriftHash(dir, "sha256:base")
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := enginetest.Fake(t, "image exists=>ok"+
+		";image inspect --format {{.Id}} "+Base+"=>sha256:base"+
+		";image inspect --format {{index .Config.Labels=>"+want)
+	if err := EnsureMCP(t.Context(), podmanEngine(t)); err != nil {
+		t.Fatal(err)
+	}
+	if c.Got("build") {
+		t.Errorf("EnsureMCP with a matching label ran %v, want no build", c.All())
+	}
+}
+
+// A base image other than the one the MCP layer was built on rebuilds it.
+func TestEnsureMCPRebuildsOnAnotherBase(t *testing.T) {
+	dir := writeMCPContainerfile(t)
+	stale, err := userDriftHash(dir, "sha256:older")
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := enginetest.Fake(t, "image exists=>ok"+
+		";image inspect --format {{.Id}}=>sha256:base"+
+		";image inspect --format {{index .Config.Labels=>"+stale+
+		";build=>ok")
+	if err := EnsureMCP(t.Context(), podmanEngine(t)); err != nil {
+		t.Fatal(err)
+	}
+	if calls := strings.Join(c.All(), "\n"); !strings.Contains(calls, "-t "+MCP) {
+		t.Errorf("EnsureMCP on another base ran %s, want a build of %s", calls, MCP)
+	}
+}
+
+// writeMCPContainerfile gives the test a home with a Containerfile for MCP
+// servers and returns its directory.
+func writeMCPContainerfile(t *testing.T) string {
+	t.Helper()
+	t.Setenv("HOME", t.TempDir())
+	dir := config.Path("mcp-server")
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "Containerfile"), []byte("RUN true\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return dir
+}
+
+// Only an agent with mcp = true builds on the MCP layer.
+func TestAgentContainerfileParent(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		mcp  bool
+		want string
+	}{
+		{"with mcp", true, "FROM localhost/cjx-mcp:latest\n"},
+		{"without mcp", false, "FROM localhost/cjx-base:latest\n"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got := agentContainerfile(config.Agent{Name: "x", Mcp: tc.mcp})
+			if !strings.HasPrefix(got, tc.want) {
+				t.Errorf("agentContainerfile with mcp %t = %q, want prefix %q", tc.mcp, got, tc.want)
+			}
+		})
 	}
 }
 
@@ -103,8 +177,8 @@ func TestEnsureAgentReportsARebuild(t *testing.T) {
 	}
 }
 
-// The user layer must survive the agent rebuild: a session still running holds
-// it, and EnsureUser retags or rebuilds it right afterwards.
+// The user image must survive the agent rebuild: a session still running holds
+// it, and TagUser retags it right afterwards.
 func TestEnsureAgentLeavesTheUserImageAlone(t *testing.T) {
 	c := enginetest.Fake(t, "image exists=>;image inspect=>sha256:base;build=>ok")
 	if _, err := EnsureAgent(t.Context(), podmanEngine(t), claude()); err != nil {

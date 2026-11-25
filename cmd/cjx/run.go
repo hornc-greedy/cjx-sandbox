@@ -309,14 +309,19 @@ func ensureImages(ctx context.Context, e *engine.Engine, agent config.Agent) err
 	if err := image.EnsureFirewall(ctx, e); err != nil {
 		return err
 	}
+	if agent.Mcp {
+		if err := image.EnsureMCP(ctx, e); err != nil {
+			return err
+		}
+	}
 	rebuilt, err := image.EnsureAgent(ctx, e, agent)
 	if err != nil {
 		return err
 	}
-	if err := image.EnsureUser(ctx, e, agent); err != nil {
+	if err := image.TagUser(ctx, e, agent); err != nil {
 		return err
 	}
-	// The retag in EnsureUser leaves the superseded user image dangling.
+	// The retag in TagUser leaves the superseded user image dangling.
 	if rebuilt {
 		image.PruneDangling(ctx, e)
 	}

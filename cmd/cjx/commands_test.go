@@ -5,9 +5,11 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
+	"github.com/hornc-greedy/cjx-sandbox/internal/config"
 	"github.com/hornc-greedy/cjx-sandbox/internal/engine/enginetest"
 	"github.com/hornc-greedy/cjx-sandbox/internal/image"
 
@@ -64,6 +66,56 @@ func TestUpdateSkipsAgentsNeverRun(t *testing.T) {
 	}
 	if !c.Got("image prune") {
 		t.Errorf("the superseded images were not reclaimed: %v", c.All())
+	}
+}
+
+// The MCP layer is updated once for all agents, and only for those that use it.
+func TestUpdateRefreshesTheMCPLayer(t *testing.T) {
+	for _, tc := range []struct {
+		name, agent string
+		want        bool
+	}{
+		{"agent with mcp", "claude", true},
+		{"agent without mcp", "codex", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Setenv("HOME", t.TempDir())
+			c := enginetest.Fake(t, "image exists localhost/cjx-agent-"+tc.agent+":latest=>ok"+
+				";image exists=>;image inspect=>sha256:1;build=>ok;image prune=>Total reclaimed space: 0B")
+			if err := execute(t, "update"); err != nil {
+				t.Fatal(err)
+			}
+			if got := c.Got("tag " + image.Base + " " + image.MCP); got != tc.want {
+				t.Errorf("update with only %s built ran %v, MCP layer refreshed = %t, want %t", tc.agent, c.All(), got, tc.want)
+			}
+		})
+	}
+}
+
+// A run prepares the MCP layer only for an agent that uses it.
+func TestRunPreparesTheMCPLayer(t *testing.T) {
+	for _, tc := range []struct {
+		name, agent string
+		want        bool
+	}{
+		{"agent with mcp", "claude", true},
+		{"agent without mcp", "codex", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Setenv("HOME", t.TempDir())
+			c := enginetest.Fake(t, "image exists=>;image inspect=>sha256:1;build=>ok;image prune=>Total reclaimed space: 0B")
+			agents, err := config.LoadAgents()
+			if err != nil {
+				t.Fatal(err)
+			}
+			i := slices.IndexFunc(agents, func(a config.Agent) bool { return a.Name == tc.agent })
+			if err := ensureImages(t.Context(), mustEngine(t), agents[i]); err != nil {
+				t.Fatal(err)
+			}
+			if got := c.Got("tag " + image.Base + " " + image.MCP); got != tc.want {
+				t.Errorf("ensureImages for %s ran %v, MCP layer prepared = %t, want %t", tc.agent, c.All(), got, tc.want)
+			}
+		})
 	}
 }
 

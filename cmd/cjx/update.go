@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/hornc-greedy/cjx-sandbox/internal/config"
@@ -41,13 +42,18 @@ func updateCmd() *cobra.Command {
 				}
 				untouched = append(untouched, a.Name)
 			}
+			if slices.ContainsFunc(todo, func(a config.Agent) bool { return a.Mcp }) {
+				if err := image.BuildMCP(ctx, e, e.PullNewer(), "--no-cache"); err != nil {
+					return err
+				}
+			}
 			rebuilt := make([]string, 0, len(todo))
 			for i, a := range todo {
 				fmt.Printf("\nRebuilding agent %s (%d of %d)\n", a.Name, i+1, len(todo))
 				if err := image.BuildAgent(ctx, e, a, e.PullNewer(), "--no-cache"); err != nil {
 					return err
 				}
-				if err := image.BuildUser(ctx, e, a, e.PullNewer(), "--no-cache"); err != nil {
+				if err := image.TagUser(ctx, e, a); err != nil {
 					return err
 				}
 				rebuilt = append(rebuilt, a.Name)
