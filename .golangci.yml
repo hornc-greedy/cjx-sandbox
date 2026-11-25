@@ -41,6 +41,7 @@ linters:
     - goconst
     - misspell
     - usestdlibvars
+    - modernize
 
     # CLI-tool specific
     - gochecknoinits
