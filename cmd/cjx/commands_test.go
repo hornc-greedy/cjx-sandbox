@@ -72,7 +72,38 @@ func TestUpdateSkipsAgentsNeverRun(t *testing.T) {
 	}
 }
 
-// The MCP layer is updated once for all agents, and only for those that use it.
+// Two agents that use the MCP layer share one update of it.
+func TestUpdateRefreshesTheMCPLayerOnce(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	if err := os.MkdirAll(config.Path(), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	const local = `[[agent]]
+name = "second"
+binary = "second"
+mcp = true
+
+  [[agent.mode]]
+  name = "default"
+  volume = "second-default"
+`
+	if err := os.WriteFile(config.Path(config.LocalAgentsFile), []byte(local), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	c := enginetest.Fake(t, "image exists=>ok;image inspect=>sha256:1;build=>ok;image prune=>Total reclaimed space: 0B")
+	if err := execute(t, "update"); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(strings.Join(c.All(), "\n"), "-t localhost/cjx-agent-second:latest") {
+		t.Fatalf("update ran %v, want a build of the second agent", c.All())
+	}
+	tag := "tag " + image.Tools + " " + image.MCP
+	if got := strings.Count(strings.Join(c.All(), "\n"), tag); got != 1 {
+		t.Errorf("update ran %q %d times, want 1: %v", tag, got, c.All())
+	}
+}
+
+// The MCP layer is updated only for an agent that uses it.
 func TestUpdateRefreshesTheMCPLayer(t *testing.T) {
 	for _, tc := range []struct {
 		name, agent string
