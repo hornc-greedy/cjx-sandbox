@@ -43,8 +43,10 @@ func TestStatusReportsEveryImage(t *testing.T) {
 	if err := execute(t, "status"); err != nil {
 		t.Fatal(err)
 	}
-	if !c.Got("image exists " + image.Firewall) {
-		t.Errorf("the firewall image was not asked about: %v", c.All())
+	for _, want := range []string{image.Tools, image.Firewall} {
+		if !c.Got("image exists " + want) {
+			t.Errorf("status ran %v, want it to ask about %s", c.All(), want)
+		}
 	}
 }
 

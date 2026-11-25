@@ -31,6 +31,7 @@ func statusCmd() *cobra.Command {
 				kind        engine.Object
 			}{
 				{"Base image", image.Base, engine.Image},
+				{"Tools image", image.Tools, engine.Image},
 				{"Firewall image", image.Firewall, engine.Image},
 			}
 			for _, r := range rows {
