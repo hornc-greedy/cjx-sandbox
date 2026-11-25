@@ -227,15 +227,13 @@ func ensureEmbedded(
 // leaves the user image to EnsureUser, because removing it here would pull the
 // image from under a running session.
 func EnsureAgent(ctx context.Context, e *engine.Engine, a config.Agent) error {
-	if e.Exists(engine.Image, AgentTag(a)) {
-		parentDigest, err := e.ImageDigest(ctx, agentParent(a))
-		if err != nil {
-			return err
-		}
-		want := driftHash(a, parentDigest, agentContainerfile(a))
-		if want == e.ImageLabel(ctx, AgentTag(a), driftHashLabel) {
-			return nil
-		}
+	parentDigest, err := e.ImageDigest(ctx, agentParent(a))
+	if err != nil {
+		return err
+	}
+	want := driftHash(a, parentDigest, agentContainerfile(a))
+	if want == e.ImageLabel(ctx, AgentTag(a), driftHashLabel) {
+		return nil
 	}
 	return BuildAgent(ctx, e, a)
 }
@@ -335,10 +333,10 @@ func customContext(name string) (fs.FS, error) {
 	return os.DirFS(filepath.Dir(containerfile)), nil
 }
 
-// ensure builds the layer when its build context or its parent has changed, and
-// reports whether it did.
+// ensure builds the layer when it is missing or its build context or its parent
+// has changed, and reports whether it did.
 func (l layer) ensure(ctx context.Context, e *engine.Engine) (bool, error) {
-	if l.Context != nil && e.Exists(engine.Image, l.Tag) {
+	if l.Context != nil {
 		hash, err := l.driftHash(ctx, e)
 		if err != nil {
 			return false, err

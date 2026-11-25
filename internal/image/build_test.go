@@ -78,7 +78,7 @@ func TestEnsureToolsRetagsWhenThereIsNothingToStack(t *testing.T) {
 // The tools are built from the user's Containerfile.
 func TestEnsureToolsBuildsTheContainerfile(t *testing.T) {
 	writeContainerfile(t, "tools")
-	c := enginetest.Fake(t, "image exists=>;image inspect=>sha256:base;build=>ok")
+	c := enginetest.Fake(t, "image inspect=>sha256:base;build=>ok")
 	if err := EnsureTools(t.Context(), podmanEngine(t)); err != nil {
 		t.Fatal(err)
 	}
@@ -107,8 +107,7 @@ func TestEnsureMCPSkipsWhenNothingDrifted(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	c := enginetest.Fake(t, "image exists=>ok"+
-		";image inspect --format {{.Id}} "+Tools+"=>sha256:tools"+
+	c := enginetest.Fake(t, "image inspect --format {{.Id}} "+Tools+"=>sha256:tools"+
 		";image inspect --format {{index .Config.Labels=>"+want)
 	if err := EnsureMCP(t.Context(), podmanEngine(t)); err != nil {
 		t.Fatal(err)
@@ -125,8 +124,7 @@ func TestEnsureMCPRebuildsOnOtherTools(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	c := enginetest.Fake(t, "image exists=>ok"+
-		";image inspect --format {{.Id}}=>sha256:tools"+
+	c := enginetest.Fake(t, "image inspect --format {{.Id}}=>sha256:tools"+
 		";image inspect --format {{index .Config.Labels=>"+stale+
 		";build=>ok")
 	if err := EnsureMCP(t.Context(), podmanEngine(t)); err != nil {
@@ -176,8 +174,7 @@ func TestAgentContainerfileParent(t *testing.T) {
 func TestEnsureAgentSkipsWhenNothingDrifted(t *testing.T) {
 	a := claude()
 	want := driftHash(a, "sha256:base", agentContainerfile(a))
-	c := enginetest.Fake(t, "image exists=>ok"+
-		";image inspect --format {{.Id}}=>sha256:base"+
+	c := enginetest.Fake(t, "image inspect --format {{.Id}}=>sha256:base"+
 		";image inspect --format {{index .Config.Labels=>"+want)
 	if err := EnsureAgent(t.Context(), podmanEngine(t), a); err != nil {
 		t.Fatal(err)
@@ -190,7 +187,9 @@ func TestEnsureAgentSkipsWhenNothingDrifted(t *testing.T) {
 // A missing image is built, and the caller is told, so it can reclaim the
 // superseded images.
 func TestEnsureUserReportsARebuild(t *testing.T) {
-	c := enginetest.Fake(t, "image exists=>;image inspect=>sha256:agent;build=>ok")
+	c := enginetest.Fake(t, "image inspect --format {{.Id}} "+AgentTag(claude())+"=>sha256:agent"+
+		";image inspect --format {{index .Config.Labels=>"+
+		";build=>ok")
 	rebuilt, err := EnsureUser(t.Context(), podmanEngine(t), claude())
 	if err != nil {
 		t.Fatal(err)
@@ -213,8 +212,7 @@ func TestEnsureUserSkipsWhenNothingDrifted(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	c := enginetest.Fake(t, "image exists=>ok"+
-		";image inspect --format {{.Id}} "+AgentTag(claude())+"=>sha256:agent"+
+	c := enginetest.Fake(t, "image inspect --format {{.Id}} "+AgentTag(claude())+"=>sha256:agent"+
 		";image inspect --format {{index .Config.Labels=>"+want)
 	rebuilt, err := EnsureUser(t.Context(), podmanEngine(t), claude())
 	if err != nil {
@@ -241,7 +239,7 @@ func TestBaseHoldsNoRunFiles(t *testing.T) {
 // The user image must survive the agent rebuild: a session still running holds
 // it, and EnsureUser replaces it right afterwards.
 func TestEnsureAgentLeavesTheUserImageAlone(t *testing.T) {
-	c := enginetest.Fake(t, "image exists=>;image inspect=>sha256:base;build=>ok")
+	c := enginetest.Fake(t, "image inspect=>sha256:base;build=>ok")
 	if err := EnsureAgent(t.Context(), podmanEngine(t), claude()); err != nil {
 		t.Fatal(err)
 	}
