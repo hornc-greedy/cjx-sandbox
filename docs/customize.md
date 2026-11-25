@@ -10,12 +10,14 @@ Everything user-facing lives in `~/.config/cjx/`:
 |-- credentials/            Stored credentials, where no system keyring answers
 |-- netrc                   Optional: HTTP Basic logins for hosts, for every agent
 |-- settings.toml           Optional: what every run defaults to, such as --vm and the limits
+|-- tools/
+|   \-- Containerfile       Optional: container layer with tools for every agent
 \-- mcp-server/             Applied to agents with mcp = true
     |-- mcp.json            Optional: MCP servers (tools your agent can use)
     \-- Containerfile       Optional: extra container layer for those tools
 ```
 
-`cjx config` edits the allowlist and `mcp.json` for you and validates what you type. A hostname with a port, a duplicate, or one that overlaps an entry Squid would see in the same session - your own or an agent built-in - is rejected before Squid ever sees it. `agents.local.toml` stays a hand-edited file.
+`cjx config` edits the allowlist and `mcp.json` for you and validates what you type. A hostname with a port, a duplicate, or one that overlaps an entry Squid would see in the same session - your own or an agent built-in - is rejected before Squid ever sees it. `agents.local.toml` and the two `Containerfile`s stay hand-edited files.
 
 cjx never overwrites these without asking. The agents themselves are built into cjx, so every release brings its changes along. `agents.local.toml` only adds to them. An `[[agent]]` with a new name is added whole, and for a built-in agent it takes `[[agent.mode]]` blocks only. The built-in modes stay as they are, so a mode of your own needs a name of its own and a home volume of its own. Install, hosts and limits of a built-in agent stay with the release, so an old copy of them can never hold back a fix.
 
@@ -218,6 +220,22 @@ registry.npmjs.org
 ```
 
 `*.example.com` matches subdomains and the apex. The firewall accepts `CONNECT` on port 443 only - no plain HTTP, no other ports.
+
+## Add tools for every agent
+
+Put a `Containerfile` into `~/.config/cjx/tools/` to give every agent compilers,
+linters and other tools. cjx builds it once, below all agents. It builds it again
+when a file there changes, when a new cjx brings another base image, and on
+`cjx update`. `examples/tools/` holds one with Go, Python, TypeScript, Java,
+Kotlin and Rust.
+
+Install to `/usr/local` or `/opt` and link what should be on `PATH` into
+`/usr/local/bin`. A home volume in use hides what the image has below `/home/agent`.
+cjx puts its own `FROM` line first and drops every line that starts with `FROM`,
+so the file has one stage, and other images come in with `COPY --from=`.
+
+Java does not read `HTTPS_PROXY`, so Maven and Gradle download nothing in the
+sandbox unless you configure the proxy for them.
 
 ## Add MCP servers
 
