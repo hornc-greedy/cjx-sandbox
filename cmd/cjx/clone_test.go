@@ -4,11 +4,13 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 
 	"github.com/hornc-greedy/cjx-sandbox/internal/config"
 	"github.com/hornc-greedy/cjx-sandbox/internal/engine"
+	"github.com/hornc-greedy/cjx-sandbox/internal/engine/enginetest"
 )
 
 // A clone replaces the project mount, the session starts in its worktree, and
@@ -16,11 +18,14 @@ import (
 func TestBuildRunArgsWithAClone(t *testing.T) {
 	args := strings.Join(buildRunArgs(mustEngine(t), sandboxRun{
 		Agent: config.Agent{Name: "test", Binary: "/bin/test"}, Workdir: "/tmp/cwd",
-		Clone:  workClone{Volume: "cjx-work-test-x-1", Worktree: "/work/branches/retry"},
+		Clone: workClone{
+			Volume:   "cjx-work-test-x-1",
+			Checkout: engine.Checkout{Project: "/work/x-1", HostBranch: "main", Branch: "retry"},
+		},
 		GitEnv: identityEnv(cloneSource{Name: "Ada", Email: "ada@example.com"}),
 	}), " ")
 	for _, want := range []string{
-		"-v cjx-work-test-x-1:/work -w /work/branches/retry",
+		"-v cjx-work-test-x-1:/work/x-1 -w /work/x-1/.worktrees/retry",
 		"-e GIT_AUTHOR_NAME=Ada", "-e GIT_COMMITTER_EMAIL=ada@example.com",
 	} {
 		if !strings.Contains(args, want) {
@@ -83,38 +88,61 @@ func TestFindCloneSourceReadsTheBranch(t *testing.T) {
 	}
 }
 
-// Without --branch a session works on the host's branch in the tree, with it
-// on a branch of its own, and both start where the host is.
-func TestSessionCheckout(t *testing.T) {
-	src := cloneSource{Branch: "main"}
-	for _, tc := range []struct {
-		name, branch string
-		want         engine.Checkout
-	}{
-		{"host branch", "", engine.Checkout{Dir: "/work/tree", Branch: "main", Start: "host/main"}},
-		{"own branch", "retry", engine.Checkout{Dir: "/work/branches/retry", Branch: "retry", Start: "host/main"}},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			if got := sessionCheckout(src, tc.branch); got != tc.want {
-				t.Errorf("sessionCheckout(%+v, %q) = %+v, want %+v", src, tc.branch, got, tc.want)
-			}
-		})
-	}
-}
-
 // A second session in the same worktree is turned away while the first holds it.
 func TestLockWorktreeRefusesASecondSession(t *testing.T) {
 	// HOME too: os.UserCacheDir ignores XDG_CACHE_HOME on macOS.
 	t.Setenv("HOME", t.TempDir())
 	t.Setenv("XDG_CACHE_HOME", t.TempDir())
-	first, err := lockWorktree("cjx-work-claude-x", "/work/tree")
+	first, err := lockWorktree("cjx-work-claude-x", "/work/x-1")
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer func() { _ = first.Close() }()
-	_, err = lockWorktree("cjx-work-claude-x", "/work/tree")
-	if want := "a session already works in /work/tree"; err == nil || !strings.HasPrefix(err.Error(), want) {
-		t.Errorf("lockWorktree(cjx-work-claude-x, /work/tree) while held = %v, want an error starting %q", err, want)
+	_, err = lockWorktree("cjx-work-claude-x", "/work/x-1")
+	if want := "a session already works in /work/x-1"; err == nil || !strings.HasPrefix(err.Error(), want) {
+		t.Errorf("lockWorktree(cjx-work-claude-x, /work/x-1) while held = %v, want an error starting %q", err, want)
+	}
+}
+
+// Without --branch a session works in the clone itself, at the path a run
+// without --clone has, and with it in a worktree below.
+func TestRunWorksInTheClone(t *testing.T) {
+	for _, tc := range []struct{ name, branch, below string }{
+		{"host branch", "", ""},
+		{"own branch", "retry", "/.worktrees/retry"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			runFixture(t)
+			project, err := filepath.EvalSymlinks(newRepo(t))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if out, err := exec.Command("git", "-C", project, "-c", "user.name=Ada", "-c", "user.email=ada@example.com",
+				"commit", "--quiet", "--allow-empty", "-m", "one").CombinedOutput(); err != nil {
+				t.Fatalf("git commit: %v\n%s", err, out)
+			}
+			t.Chdir(project)
+			hostPath := os.Getenv("PATH")
+			c := enginetest.Fake(t, "image inspect --format=>sha256:1"+
+				";logs=>Accepting HTTP Socket connections at conn13"+
+				";network inspect=>10.89.0.0/24"+
+				";inspect --format=>10.89.0.7")
+			// The fake engine takes over PATH, and the clone still needs git.
+			t.Setenv("PATH", os.Getenv("PATH")+string(os.PathListSeparator)+hostPath)
+			if err := runSandbox(t.Context(), mustEngine(t), "", runOpts{}); err != nil {
+				t.Fatal(err)
+			}
+			if err := runSandbox(t.Context(), mustEngine(t), "", runOpts{clone: true, branch: tc.branch}); err != nil {
+				t.Fatal(err)
+			}
+			calls := strings.Join(c.All(), "\n")
+			plain := regexp.MustCompile(regexp.QuoteMeta(project) + `:(/work/\S+):ro,Z -w `).FindStringSubmatch(calls)
+			clone := regexp.MustCompile(`-v cjx-work-fixture-\S+:(/work/\S+) -w (\S+) --userns`).FindStringSubmatch(calls)
+			if plain == nil || clone == nil || clone[1] != plain[1] || clone[2] != plain[1]+tc.below {
+				t.Errorf("runSandbox without a clone mounted %q and with branch %q %q, want the same path and work in it%s: %s",
+					plain, tc.branch, clone, tc.below, calls)
+			}
+		})
 	}
 }
 

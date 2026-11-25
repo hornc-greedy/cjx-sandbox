@@ -10,35 +10,40 @@ import (
 	"strings"
 )
 
-// WorkMount is where a container mounts a work volume.
+// WorkMount is where the projects of a sandbox are, and where a helper container
+// mounts a work volume.
 const WorkMount = "/work"
 
-// repoDir is the bare repository the clone mode's sessions share.
-const repoDir = WorkMount + "/repo.git"
+// worktreesDir holds the worktrees of the sessions on a branch of their own,
+// below the clone.
+const worktreesDir = ".worktrees"
 
-// Worktree is where a session on the host's branch works in the clone.
-const Worktree = WorkMount + "/tree"
-
-// BranchWorktree returns where a session on a branch of its own works.
-func BranchWorktree(branch string) string { return WorkMount + "/branches/" + branch }
-
-// A Checkout is the worktree of one session in the clone.
+// A Checkout is where one session works in the clone.
 type Checkout struct {
-	Dir    string // the worktree, below WorkMount
-	Branch string // the branch checked out in Dir
-	Start  string // where a new Branch starts, a host/ ref
+	Project    string // where the session mounts the clone
+	HostBranch string // the host's branch, checked out in Project
+	Branch     string // the session's own branch, empty on the host's
 }
 
-// receiveBundleScript keeps the bare repository on the work volume. git init
-// leaves an existing repository as it is. git fetch reads a bundle from a file
-// only, so stdin is stored first. Only branches arrive, under
-// refs/remotes/host/, and no tags.
+// Dir returns the worktree of the session.
+func (c Checkout) Dir() string {
+	if c.Branch == "" {
+		return c.Project
+	}
+	return c.Project + "/" + worktreesDir + "/" + c.Branch
+}
+
+// receiveBundleScript keeps the repository on the work volume. git init leaves
+// an existing repository as it is. git fetch reads a bundle from a file only, so
+// stdin is stored first. Only branches arrive, under refs/remotes/host/, and no
+// tags. Maintenance would prune the worktrees, whose paths exist in a session
+// only.
 const receiveBundleScript = `set -e
 cat > /tmp/project.bundle
-git init --quiet --bare ` + repoDir + `
-git -C ` + repoDir + ` fetch --quiet --no-tags /tmp/project.bundle '+refs/heads/*:refs/remotes/host/*'`
+git init --quiet ` + WorkMount + `
+git -C ` + WorkMount + ` fetch --quiet --no-tags --no-auto-maintenance /tmp/project.bundle '+refs/heads/*:refs/remotes/host/*'`
 
-// ReceiveBundle fetches the branches of the git bundle read from r into the bare
+// ReceiveBundle fetches the branches of the git bundle read from r into the
 // repository on volume. The first call creates the repository.
 func ReceiveBundle(ctx context.Context, e *Engine, volume, image string, r io.Reader) error {
 	cmd := exec.CommandContext(ctx, bin, e.receiveBundleArgs(volume, image)...)
@@ -136,14 +141,22 @@ func Branches(ctx context.Context, e *Engine, volume, image string) (map[string]
 	return branches, nil
 }
 
-// addWorktreeScript checks out a branch once. Later starts leave the agent's
-// tree and branch as they are.
-const addWorktreeScript = `[ -e "$1" ] || git -C ` + repoDir + ` worktree add --quiet -b "$2" "$1" "$3"`
+// checkOutScript checks out each branch once, the host's in the clone itself and
+// the session's own in a worktree. Later starts leave the agent's files and
+// branches as they are. A clone has no index before its first checkout.
+const checkOutScript = `set -e
+if [ ! -e .git/index ]; then
+	echo /` + worktreesDir + `/ >> .git/info/exclude
+	git checkout --quiet -b "$1" "host/$1"
+fi
+if [ -n "$2" ] && [ ! -e "$3" ]; then
+	git worktree add --quiet -b "$2" "$3" "host/$1"
+fi`
 
-// AddWorktree gives the clone on volume the worktree of c, unless it has one.
-func AddWorktree(ctx context.Context, e *Engine, volume, image string, c Checkout) error {
-	if out, err := e.Output(ctx, e.addWorktreeArgs(volume, image, c)...); err != nil {
-		return fmt.Errorf("check out %s in %s: %w\n%s", c.Branch, volume, err, out)
+// CheckOut gives the clone on volume the branches of c, unless it has them.
+func CheckOut(ctx context.Context, e *Engine, volume, image string, c Checkout) error {
+	if out, err := e.Output(ctx, e.checkOutArgs(volume, image, c)...); err != nil {
+		return fmt.Errorf("check out %s in %s: %w\n%s", c.Dir(), volume, err, out)
 	}
 	return nil
 }
@@ -167,7 +180,7 @@ func (e *Engine) uploadPackArgs(volume, image string) []string {
 	args = append(args, identity...)
 	args = append(args, e.SecurityArgs()...)
 	return append(args, "-v", volume+":"+WorkMount+":ro",
-		"--entrypoint", "git-upload-pack", image, repoDir)
+		"--entrypoint", "git-upload-pack", image, WorkMount)
 }
 
 // branchesArgs returns the run arguments that list the clone's branches. The
@@ -177,15 +190,16 @@ func (e *Engine) branchesArgs(volume, image string) []string {
 	args = append(args, identity...)
 	args = append(args, e.SecurityArgs()...)
 	return append(args, "-v", volume+":"+WorkMount+":ro", "--entrypoint", "git", image,
-		"-C", repoDir, "for-each-ref", "--format=%(objectname) %(refname:short)", "refs/heads")
+		"-C", WorkMount, "for-each-ref", "--format=%(objectname) %(refname:short)", "refs/heads")
 }
 
-// addWorktreeArgs returns the run arguments of the checkout. Path and branches
-// reach the script as arguments, never as script text.
-func (e *Engine) addWorktreeArgs(volume, image string, c Checkout) []string {
+// checkOutArgs returns the run arguments of the checkout. The volume is mounted
+// where the session has it, since Git records the absolute path of a worktree.
+// Path and branches reach the script as arguments, never as script text.
+func (e *Engine) checkOutArgs(volume, image string, c Checkout) []string {
 	args := []string{"run", "--rm", "--network", "none"}
 	args = append(args, identity...)
 	args = append(args, e.SecurityArgs()...)
-	return append(args, "-v", volume+":"+WorkMount,
-		"--entrypoint", "sh", image, "-c", addWorktreeScript, "sh", c.Dir, c.Branch, c.Start)
+	return append(args, "-v", volume+":"+c.Project, "-w", c.Project,
+		"--entrypoint", "sh", image, "-c", checkOutScript, "sh", c.HostBranch, c.Branch, c.Dir())
 }

@@ -21,8 +21,8 @@ func workingDir() (string, error) {
 }
 
 // projectInSandbox returns where a session has the project at dir. Agents keep
-// their sessions apart by path, so each project has one of its own, and the
-// host's path stays out of the sandbox.
+// their sessions apart by path, so each project has one of its own, the same
+// with and without a clone, and the host's path stays out of the sandbox.
 func projectInSandbox(dir string) string { return engine.WorkMount + "/" + projectName(dir) }
 
 // unsafeNameRE matches what Podman refuses in a volume name.

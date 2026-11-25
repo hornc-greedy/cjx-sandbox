@@ -59,7 +59,7 @@ func TestWorktreeLockedSeesASession(t *testing.T) {
 	// HOME too: os.UserCacheDir ignores XDG_CACHE_HOME on macOS.
 	t.Setenv("HOME", t.TempDir())
 	t.Setenv("XDG_CACHE_HOME", t.TempDir())
-	lock, err := lockWorktree("cjx-work-claude-x", "/work/branches/feat/x")
+	lock, err := lockWorktree("cjx-work-claude-x", "/work/x-1/.worktrees/feat/x")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -160,7 +160,7 @@ func TestRemoveCloneWithForce(t *testing.T) {
 	if err := setRemote(t.Context(), project, "cjx-claude", "cjx::cjx-work-claude-a-1"); err != nil {
 		t.Fatal(err)
 	}
-	lock, err := lockWorktree("cjx-work-claude-a-1", "/work/tree")
+	lock, err := lockWorktree("cjx-work-claude-a-1", "/work/a-1")
 	if err != nil {
 		t.Fatal(err)
 	}

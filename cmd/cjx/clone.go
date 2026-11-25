@@ -73,7 +73,7 @@ func workVolumeName(a config.Agent, root string) string {
 // A workClone is the clone a session works in.
 type workClone struct {
 	Volume   string
-	Worktree string       // the session's worktree in the volume
+	Checkout engine.Checkout
 	lock     *flock.Flock // held while the session runs
 }
 
@@ -82,8 +82,8 @@ type workClone struct {
 // also checks it out for the agent. An empty branch stands for the host's.
 func prepareClone(ctx context.Context, e *engine.Engine, a config.Agent, src cloneSource, branch string) (workClone, error) {
 	volume := workVolumeName(a, src.Root)
-	c := sessionCheckout(src, branch)
-	lock, err := lockWorktree(volume, c.Dir)
+	c := engine.Checkout{Project: projectInSandbox(src.Root), HostBranch: src.Branch, Branch: branch}
+	lock, err := lockWorktree(volume, c.Dir())
 	if err != nil {
 		return workClone{}, err
 	}
@@ -93,7 +93,7 @@ func prepareClone(ctx context.Context, e *engine.Engine, a config.Agent, src clo
 	if err := pushBranch(ctx, e, volume, "refs/heads/"+src.Branch); err != nil {
 		return workClone{}, err
 	}
-	if err := engine.AddWorktree(ctx, e, volume, image.Base, c); err != nil {
+	if err := engine.CheckOut(ctx, e, volume, image.Base, c); err != nil {
 		return workClone{}, err
 	}
 	if err := setRemote(ctx, src.Root, remoteName(a.Name), "cjx::"+volume); err != nil {
@@ -102,7 +102,7 @@ func prepareClone(ctx context.Context, e *engine.Engine, a config.Agent, src clo
 	if _, err := exec.LookPath(gitRemoteHelper); err != nil {
 		ui.Warnf("warning: git fetch %s needs %s, which cjx install adds\n", remoteName(a.Name), gitRemoteHelper)
 	}
-	return workClone{Volume: volume, Worktree: c.Dir, lock: lock}, nil
+	return workClone{Volume: volume, Checkout: c, lock: lock}, nil
 }
 
 // remoteName names the remote in the host repository that fetches from the
@@ -133,16 +133,6 @@ func setRemote(ctx context.Context, root, name, url string) error {
 		return fmt.Errorf("keep tags of %s out: %w", name, err)
 	}
 	return nil
-}
-
-// sessionCheckout returns the worktree of a session, the host's branch in the
-// tree or a branch of its own that starts at the host's.
-func sessionCheckout(src cloneSource, branch string) engine.Checkout {
-	start := "host/" + src.Branch
-	if branch == "" {
-		return engine.Checkout{Dir: engine.Worktree, Branch: src.Branch, Start: start}
-	}
-	return engine.Checkout{Dir: engine.BranchWorktree(branch), Branch: branch, Start: start}
 }
 
 // lockDir holds the worktree locks of the clone on volume.

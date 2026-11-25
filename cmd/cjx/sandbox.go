@@ -181,7 +181,7 @@ func buildRunArgs(e *engine.Engine, r sandboxRun) []string {
 		"-e", "CJX_AGENT=" + a.Name,
 	}
 	if r.Clone.Volume != "" {
-		args = append(args, "-v", r.Clone.Volume+":"+engine.WorkMount, "-w", r.Clone.Worktree)
+		args = append(args, "-v", r.Clone.Volume+":"+r.Clone.Checkout.Project, "-w", r.Clone.Checkout.Dir())
 	} else {
 		project := projectInSandbox(r.Workdir)
 		args = append(args, "-v", e.BindMount(r.Workdir, project, mountMode), "-w", project)
