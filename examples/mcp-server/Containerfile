@@ -1,5 +1,5 @@
 # cjx wraps this Containerfile and replaces the FROM line with
-# FROM localhost/cjx-agent-<agent>:latest at build time. The line below
+# FROM localhost/cjx-tools:latest at build time. The line below
 # is kept only so this file is valid Dockerfile syntax for editor tooling.
 # hadolint ignore=DL3007
 FROM localhost/cjx-base:latest
@@ -33,7 +33,7 @@ RUN install -d -o agent -g agent /opt/cjx/stash /opt/cjx/stash/.local /ms-playwr
 #   - @playwright/mcp     -> Playwright-bundled Chromium (linux/arm64 supported)
 #   - chrome-devtools-mcp -> Debian system chromium (/usr/bin/chromium)
 #
-# cjx update rebuilds the user image with --no-cache, so this
+# cjx update rebuilds the MCP image with --no-cache, so this
 # layer always re-runs and pulls the latest npm + browser bits.
 USER agent
 ENV HOME=/opt/cjx/stash

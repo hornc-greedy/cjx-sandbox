@@ -54,7 +54,7 @@ LLM-driven agents read your prompt, your repo, and the web - and then act on wha
 - **No host privileges.** Container runs unprivileged, dropped capabilities, read-only rootfs, capped CPU / memory / PIDs. The daemonless rootless Podman runtime itself has no privileges either.
 - **Credentials stay outside.** A mode with a [credential](docs/customize.md#add-a-credential), such as the built-in Claude Code token mode, gives the agent only the placeholder `proxy-managed`. Squid adds the stored value on the way to the API host, so the agent can use the token but never read it. HTTP Basic logins from [`~/.config/cjx/netrc`](docs/customize.md#sign-in-to-hosts-with-a-netrc-file) work the same way for every agent.
 - **Persistence is opt-in and explicit.** Agent home (OAuth tokens, history, caches) lives in a named container volume, not on your real filesystem.
-- **`.env` and `secrets/` denied at the Claude layer.** The cjx-base image ships a Claude Code managed-settings policy (`/etc/claude-code/managed-settings.json`) that blocks Claude Code's file tools from reading `.env`, `.env.*` and `secrets/**`, so credentials don't leak into the agent's context even when project read access is granted. The same policy runs every shell command of Claude Code in its [sandbox](https://code.claude.com/docs/en/sandboxing). There a script can't read those files at the top of the project either, and it writes only to the project, the `--add-dir` directories, its temp directory and the caches in `~/.cache`, `~/.npm` and `~/go`. The policy is Claude Code's own - codex has no read-deny to set, so it reads what the mount gives it.
+- **`.env` and `secrets/` denied at the Claude layer.** Every `cjx-user-<agent>` image ships a Claude Code managed-settings policy (`/etc/claude-code/managed-settings.json`) that blocks Claude Code's file tools from reading `.env`, `.env.*` and `secrets/**`, so credentials don't leak into the agent's context even when project read access is granted. The same policy runs every shell command of Claude Code in its [sandbox](https://code.claude.com/docs/en/sandboxing). There a script can't read those files at the top of the project either, and it writes only to the project, the `--add-dir` directories, its temp directory and the caches in `~/.cache`, `~/.npm` and `~/go`. The policy is Claude Code's own - codex has no read-deny to set, so it reads what the mount gives it.
 
 | Boundary | Container (default) | `cjx run --vm` |
 |---|---|---|
@@ -159,11 +159,11 @@ Redirected or in CI, `cjx` prints the command list instead.
 |---|---|
 | `cjx install` | Once - copies the binary to `~/.local/bin/cjx` and says so if that directory is not on your `PATH`. Images build lazily on first `cjx run`. |
 | `cjx run [agent]` | Each time you want to start the agent. |
-| `cjx update` | To pull newer base/firewall images and `--no-cache` rebuild every per-agent image you have built. |
+| `cjx update` | To pull newer base/firewall images and `--no-cache` rebuild your tools, the MCP layer when an agent you have built uses it, and every agent you have built. |
 | `cjx clone ls` | List the clones of `--clone` with their project, status and the branches not fetched yet. |
 | `cjx clone rm [name...]` | Remove clones and their remotes, asking first when work is not fetched yet. |
 | `cjx prune` | Remove per-agent images no agent maps to any more, then offer to remove home volumes nothing maps to either and clones whose project is gone. |
-| `cjx status` | Show whether base/firewall/per-agent images exist, list home-volumes and running sessions. |
+| `cjx status` | Show whether base/tools/MCP/firewall/per-agent images exist, list home-volumes and running sessions. |
 | `cjx config` | Interactive menu for the allowlist, MCP servers and stored credentials, plus a view of the configuration cjx would load. |
 | `cjx export [volume]` | Write one agent home volume to a `.tar.gz` archive; with no argument it asks which volume. |
 | `cjx import [archive]` | Restore a home volume from such an archive, asking first when the volume is already there. |

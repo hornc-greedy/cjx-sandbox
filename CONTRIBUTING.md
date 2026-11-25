@@ -53,12 +53,12 @@ Dependabot proposes updates to the Go modules, the GitHub Actions and the pre-co
 cmd/cjx/            one file per command (main, install, run, config, export, import, update, prune, status, uninstall) plus menu.go, the menu bare `cjx` opens, and sandbox.go, which assembles the agent container invocation
 internal/config/    paths, built-in and local agents, allowlist, remembered selection
 internal/engine/    the container runtime cjx drives
-internal/image/     the four image layers and their drift hashes
+internal/image/     the image layers and their drift hashes
 internal/firewall/  per-session Squid and its config, network, allowlist file, CA
 internal/credential/ stored credentials, in the system keyring or a file
 internal/ui/        terminal output and prompts
-container/          container.go (//go:embed), Containerfile, entrypoint.sh, managed-settings.json, default-agents.toml, firewall/{Containerfile,entrypoint.sh}
-examples/           Drop-in user-config samples (mcp-server/Containerfile + mcp.json)
+container/          container.go (//go:embed), Containerfile, default-agents.toml, user/{Containerfile,entrypoint.sh,managed-settings.json}, firewall/{Containerfile,entrypoint.sh}
+examples/           Drop-in user-config samples (tools/Containerfile, mcp-server/Containerfile + mcp.json)
 docs/               user documentation the README links to
 ```
 
@@ -69,18 +69,20 @@ private to this module by the Go toolchain's own rule.
 
 ### Image layering
 
-Four image kinds, all `localhost/`-tagged (no registry pull):
+Six image kinds, all `localhost/`-tagged (no registry pull). What changes often comes last, so it rebuilds little:
 
 | Image | Built from | Rebuild trigger |
 |---|---|---|
-| `cjx-base:latest` | `container/Containerfile` - Debian + bubblewrap/curl/fd/git/jq/less/python3/ripgrep/socat + Node.js 26 (NodeSource) + agent user (uid 1000) + Claude Code managed-settings at `/etc/claude-code/managed-settings.json` | Drift-Hash mismatch (embedded build context changed); `cjx update` also pulls a newer Debian |
+| `cjx-base:latest` | `container/Containerfile` - Debian + bubblewrap/curl/fd/git/jq/less/python3/ripgrep/socat + Node.js 26 (NodeSource) + agent user (uid 1000) | Drift-Hash mismatch (embedded build context changed); `cjx update` also pulls a newer Debian |
+| `cjx-tools:latest` | The user's `tools/Containerfile` FROM `cjx-base`, without one a tag-alias of it | Drift-Hash over the build-context tree + base-image digest |
+| `cjx-mcp:latest` | The user's `mcp-server/Containerfile` FROM `cjx-tools`, without one a tag-alias of it | Drift-Hash over the build-context tree without `mcp.json` + tools-image digest |
+| `cjx-agent-<name>:latest` | Dynamically-generated Containerfile (FROM `cjx-mcp` with `mcp = true`, else FROM `cjx-tools`, + apt packages + agent install) | Drift-Hash mismatch (any of `Agent.Name`, `Binary`, `Install`, `Packages`, generated Containerfile, parent-digest changed) |
+| `cjx-user-<name>:latest` | `container/user/Containerfile` FROM `cjx-agent-<name>` - entrypoint + Claude Code managed-settings at `/etc/claude-code/managed-settings.json` | Drift-Hash over the embedded build context + agent-image digest |
 | `cjx-firewall:latest` | `container/firewall/Containerfile` - Debian + Squid built with OpenSSL (`squid-openssl`) | Drift-Hash mismatch (embedded build context changed); `cjx update` also pulls a newer Debian |
-| `cjx-agent-<name>:latest` | Dynamically-generated Containerfile (FROM `cjx-base` + apt packages + agent install) | Drift-Hash mismatch (any of `Agent.Name`, `Binary`, `Install`, `Packages`, generated Containerfile, base-digest changed) |
-| `cjx-user-<name>:latest` | Tag-alias of `cjx-agent-<name>` unless the agent sets `mcp = true` and a `mcp-server/Containerfile` exists; then FROM `cjx-agent-<name>` wrapped with that Containerfile | Drift-Hash over the build-context tree + agent-image digest |
 
 Drift hashes are stamped on as the OCI label `cjx.drift-hash`. Each lazy `cjx run` reads the label and rebuilds if it does not match the freshly computed hash.
 
-Build contexts (`container/Containerfile`, `container/entrypoint.sh`, `container/managed-settings.json`, `container/firewall/*`) and the built-in agent list (`container/default-agents.toml`) are baked into the cjx binary via `//go:embed`. The binary is self-contained - no separate build assets to ship. Because the drift hash covers that embedded context, installing a cjx release whose image sources changed rebuilds the base and firewall images on the next `cjx run`; you do not have to remember `cjx update`.
+Build contexts (`container/Containerfile`, `container/user/*`, `container/firewall/*`) and the built-in agent list (`container/default-agents.toml`) are baked into the cjx binary via `//go:embed`. The binary is self-contained - no separate build assets to ship. Because the drift hash covers that embedded context, installing a cjx release whose image sources changed rebuilds the images built from them, and those on top, on the next `cjx run`. You do not have to remember `cjx update`.
 
 ### What cjx update builds
 
@@ -88,8 +90,9 @@ Build contexts (`container/Containerfile`, `container/entrypoint.sh`, `container
 
 1. `image.BuildBase` with `--pull=newer` - rebuild `cjx-base`, layer cache OK.
 2. `image.BuildFirewall` with the same flag - rebuild `cjx-firewall`, layer cache OK.
-3. For every agent image you have already built: `image.BuildAgent --no-cache` then `image.BuildUser --no-cache`, both with the pull flag. `--no-cache` because the install step pulls fresh installer versions that the layer cache would freeze.
-4. Remove the dangling images those rebuilds leave behind.
+3. `image.BuildTools --no-cache` with the same flag, then `image.BuildMCP` likewise when an agent you have built sets `mcp = true`.
+4. For every agent image you have already built: `image.BuildAgent --no-cache` with the same flag, then `image.BuildUser`. `--no-cache` because the install step pulls fresh installer versions that the layer cache would freeze.
+5. Remove the dangling images those rebuilds leave behind.
 
 ### Per-session firewall
 

@@ -9,7 +9,7 @@ name = "claude"
 display = "Claude Code"
 binary = "claude"
 install = "curl -fsSL https://claude.ai/install.sh | bash"
-# mcp = true stacks ~/.config/cjx/mcp-server/ (Containerfile + mcp.json) onto this agent.
+# mcp = true gives this agent ~/.config/cjx/mcp-server/ (Containerfile + mcp.json).
 mcp = true
 allow_hosts = [
   "*.anthropic.com",
