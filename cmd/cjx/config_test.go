@@ -29,6 +29,7 @@ func TestConfigSummary(t *testing.T) {
 		// nothing has been seeded in this temp HOME, and the summary must say so
 		"(not created yet)",
 		"claude: ", "pi.dev: ",
+		"tools/Containerfile (not created yet) (edit by hand)",
 		"Allowlist    1 in ", "MCP servers  1 in ",
 		"no extra image layer; add ", "Selection    none saved yet",
 	} {

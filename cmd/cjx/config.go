@@ -240,6 +240,7 @@ func configSummary(
 	}
 	return strings.Join(append(lines,
 		"",
+		"Tools        "+describePath(config.Path("tools", "Containerfile"))+" (edit by hand)",
 		fmt.Sprintf("Allowlist    %d in %s", len(hosts), describePath(config.AllowlistPath())),
 		indent+"agent built-in hosts are merged on top at run time",
 		fmt.Sprintf("MCP servers  %d in %s", len(servers), describePath(config.MCPPath())),
