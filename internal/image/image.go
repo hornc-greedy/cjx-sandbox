@@ -11,6 +11,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 
@@ -156,8 +157,8 @@ func embeddedDriftHash(fsys fs.FS) (string, error) {
 	return hex.EncodeToString(h.Sum(nil)), nil
 }
 
-func layerDriftHash(buildCtx fs.FS, parentDigest string) (string, error) {
-	h, err := hashTree(buildCtx)
+func layerDriftHash(buildCtx fs.FS, parentDigest string, leftOut ...string) (string, error) {
+	h, err := hashTree(buildCtx, leftOut...)
 	if err != nil {
 		return "", err
 	}
@@ -165,14 +166,15 @@ func layerDriftHash(buildCtx fs.FS, parentDigest string) (string, error) {
 	return hex.EncodeToString(h.Sum(nil)), nil
 }
 
-// hashTree hashes every file below fsys with its path, in path order.
-func hashTree(fsys fs.FS) (hash.Hash, error) {
+// hashTree hashes every file below fsys but those leftOut with its path, in path
+// order.
+func hashTree(fsys fs.FS, leftOut ...string) (hash.Hash, error) {
 	var paths []string
 	err := fs.WalkDir(fsys, ".", func(p string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
 		}
-		if !d.IsDir() {
+		if !d.IsDir() && !slices.Contains(leftOut, p) {
 			paths = append(paths, p)
 		}
 		return nil
@@ -287,7 +289,7 @@ func BuildMCP(ctx context.Context, e *engine.Engine, extraArgs ...string) error 
 
 func mcpLayer() (layer, error) {
 	buildCtx, err := customContext("mcp-server")
-	return layer{Tag: MCP, Parent: Tools, Context: buildCtx}, err
+	return layer{Tag: MCP, Parent: Tools, Context: buildCtx, LeftOut: []string{"mcp.json"}}, err
 }
 
 // EnsureUser rebuilds the image a run starts when its files or the agent image
@@ -318,7 +320,8 @@ func userLayer(a config.Agent) (layer, error) {
 type layer struct {
 	Tag     string
 	Parent  string
-	Context fs.FS // holds the Containerfile, nil when there is nothing to stack
+	Context fs.FS    // holds the Containerfile, nil when there is nothing to stack
+	LeftOut []string // files of Context no build sees, since a run mounts them
 }
 
 // customContext returns the build context name below the config directory, or
@@ -353,7 +356,7 @@ func (l layer) driftHash(ctx context.Context, e *engine.Engine) (string, error) 
 	if err != nil {
 		return "", err
 	}
-	return layerDriftHash(l.Context, parentDigest)
+	return layerDriftHash(l.Context, parentDigest, l.LeftOut...)
 }
 
 // agentContainerfile runs Install with HOME=/opt/cjx/stash so it survives the
@@ -402,6 +405,11 @@ func (l layer) build(ctx context.Context, e *engine.Engine, extraArgs ...string)
 
 	if err := os.CopyFS(tmp, l.Context); err != nil {
 		return err
+	}
+	for _, name := range l.LeftOut {
+		if err := os.RemoveAll(filepath.Join(tmp, name)); err != nil {
+			return err
+		}
 	}
 	containerfile, err := fs.ReadFile(l.Context, "Containerfile")
 	if err != nil {

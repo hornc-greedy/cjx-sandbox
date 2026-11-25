@@ -165,18 +165,50 @@ func TestRunRebuildsNothingUnchanged(t *testing.T) {
 	if err := ensureImages(t.Context(), mustEngine(t), agent); err != nil {
 		t.Fatal(err)
 	}
-	script := "image exists=>ok;image inspect --format {{.Id}}=>sha256:1"
-	built := regexp.MustCompile(`--label cjx\.drift-hash=(\S+) -t (\S+)`)
-	for _, m := range built.FindAllStringSubmatch(strings.Join(first.All(), "\n"), -1) {
-		script += `;image inspect --format {{index .Config.Labels "cjx.drift-hash"}} ` + m[2] + "=>" + m[1]
-	}
-	second := enginetest.Fake(t, script)
+	second := enginetest.Fake(t, "image exists=>ok;image inspect --format {{.Id}}=>sha256:1"+labelRules(first))
 	if err := ensureImages(t.Context(), mustEngine(t), agent); err != nil {
 		t.Fatal(err)
 	}
 	if second.Got("build") || second.Got("tag") {
 		t.Errorf("the second ensureImages ran %v, want no build and no tag", second.All())
 	}
+}
+
+// A run mounts mcp.json, so a new server in it rebuilds no image.
+func TestRunRebuildsNothingForANewMCPServer(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	if err := os.MkdirAll(config.Path("mcp-server"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(config.Path("mcp-server", "Containerfile"), []byte("RUN true\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	agent := config.Agent{Name: "x", Binary: "x", Mcp: true}
+	first := enginetest.Fake(t, "image exists=>;image inspect=>sha256:1;build=>ok;image prune=>Total reclaimed space: 0B")
+	if err := ensureImages(t.Context(), mustEngine(t), agent); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(config.MCPPath(), []byte(`{"mcpServers": {"x": {"command": "x"}}}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	second := enginetest.Fake(t, "image exists=>ok;image inspect --format {{.Id}}=>sha256:1"+labelRules(first))
+	if err := ensureImages(t.Context(), mustEngine(t), agent); err != nil {
+		t.Fatal(err)
+	}
+	if second.Got("build") {
+		t.Errorf("ensureImages after a new MCP server ran %v, want no build", second.All())
+	}
+}
+
+// labelRules returns the rules that answer with the drift hash each image in c
+// was built with.
+func labelRules(c *enginetest.Calls) string {
+	var rules strings.Builder
+	built := regexp.MustCompile(`--label cjx\.drift-hash=(\S+) -t (\S+)`)
+	for _, m := range built.FindAllStringSubmatch(strings.Join(c.All(), "\n"), -1) {
+		rules.WriteString(`;image inspect --format {{index .Config.Labels "cjx.drift-hash"}} ` + m[2] + "=>" + m[1])
+	}
+	return rules.String()
 }
 
 // update refreshes the tools before the layers on top of them.
