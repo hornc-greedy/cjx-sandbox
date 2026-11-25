@@ -121,10 +121,8 @@ func netrcSecrets() ([]firewall.Secret, error) {
 	secrets := make([]firewall.Secret, 0, len(logins))
 	for _, l := range logins {
 		secrets = append(secrets, firewall.Secret{
-			Credential: config.Credential{
-				Name: "netrc " + l.Host, Hosts: []string{l.Host},
-				Header: "Authorization", Format: "Basic %s",
-			},
+			Name: "netrc " + l.Host, Hosts: []string{l.Host},
+			Header: "Authorization", Format: "Basic %s",
 			Value: base64.StdEncoding.EncodeToString([]byte(l.User + ":" + l.Password)),
 		})
 	}

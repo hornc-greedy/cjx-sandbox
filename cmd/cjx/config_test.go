@@ -16,7 +16,7 @@ func TestConfigSummary(t *testing.T) {
 	}
 	summary := configSummary(
 		agents,
-		config.Defaults{VM: true, Limits: config.Limits{CPUs: 4, Memory: "8g", PIDs: 512, ShmSize: "1g", TmpSize: "2g"}},
+		config.Defaults{VM: true, CPUs: 4, Memory: "8g", PIDs: 512, ShmSize: "1g", TmpSize: "2g"},
 		[]string{"registry.npmjs.org"},
 		map[string]config.MCPServer{"playwright": {Command: "npx"}},
 	)

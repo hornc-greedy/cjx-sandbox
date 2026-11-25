@@ -3,14 +3,10 @@ package firewall
 import (
 	"strings"
 	"testing"
-
-	"github.com/hornc-greedy/cjx-sandbox/internal/config"
 )
 
 func secret(name string, hosts []string, header, format, value string) Secret {
-	return Secret{Credential: config.Credential{
-		Name: name, Hosts: hosts, Header: header, Format: format,
-	}, Value: value}
+	return Secret{Name: name, Hosts: hosts, Header: header, Format: format, Value: value}
 }
 
 func TestSquidConfig(t *testing.T) {

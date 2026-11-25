@@ -120,7 +120,7 @@ func TestBuildRunArgs(t *testing.T) {
 	})
 	t.Run("rw mounts read-write", func(t *testing.T) {
 		args := buildRunArgs(eng, sandboxRun{
-			runOpts: runOpts{rw: true}, Agent: a, Mode: m,
+			rw: true, Agent: a, Mode: m,
 			Workdir: "/tmp/cwd", NetworkArgs: []string{"--network", network},
 		})
 		var mount string
@@ -189,7 +189,7 @@ func TestBuildRunArgs(t *testing.T) {
 	})
 	t.Run("vm hands the agent to krun", func(t *testing.T) {
 		args := strings.Join(buildRunArgs(eng, sandboxRun{
-			runOpts: runOpts{vm: true}, Agent: a, Mode: m, Workdir: "/tmp/cwd",
+			vm: true, Agent: a, Mode: m, Workdir: "/tmp/cwd",
 			Limits: config.Limits{CPUs: 2},
 		}), " ")
 		for _, want := range []string{
@@ -204,7 +204,7 @@ func TestBuildRunArgs(t *testing.T) {
 	// Local model ports end on the container's loopback, which passt would hide.
 	t.Run("vm keeps the socket relay for local models", func(t *testing.T) {
 		args := strings.Join(buildRunArgs(eng, sandboxRun{
-			runOpts: runOpts{vm: true}, Agent: a, Mode: config.Mode{LocalPorts: []int{11434}},
+			vm: true, Agent: a, Mode: config.Mode{LocalPorts: []int{11434}},
 			Workdir: "/tmp/cwd",
 		}), " ")
 		if strings.Contains(args, "krun.use_passt") {
@@ -347,7 +347,7 @@ func TestBuildRunArgsAddDir(t *testing.T) {
 
 	t.Run("mounts same path, read-only by default", func(t *testing.T) {
 		args := buildRunArgs(eng, sandboxRun{
-			runOpts: runOpts{addDirs: dirs}, Agent: claude, Mode: m, Workdir: "/cwd",
+			addDirs: dirs, Agent: claude, Mode: m, Workdir: "/cwd",
 		})
 		for _, d := range dirs {
 			if !hasMount(args, d+":"+d+":ro,z") {
@@ -357,7 +357,7 @@ func TestBuildRunArgsAddDir(t *testing.T) {
 	})
 	t.Run("rw mounts with --rw", func(t *testing.T) {
 		args := buildRunArgs(eng, sandboxRun{
-			runOpts: runOpts{rw: true, addDirs: dirs}, Agent: claude,
+			rw: true, addDirs: dirs, Agent: claude,
 			Mode: m, Workdir: "/cwd",
 		})
 		if !hasMount(args, "/data/foo:/data/foo:rw,z") {
@@ -366,7 +366,7 @@ func TestBuildRunArgsAddDir(t *testing.T) {
 	})
 	t.Run("passes --add-dir to claude", func(t *testing.T) {
 		args := buildRunArgs(eng, sandboxRun{
-			runOpts: runOpts{addDirs: dirs}, Agent: claude, Mode: m, Workdir: "/cwd",
+			addDirs: dirs, Agent: claude, Mode: m, Workdir: "/cwd",
 		})
 		if got := addDirFlags(args); !slices.Equal(got, dirs) {
 			t.Errorf("claude --add-dir = %v, want %v", got, dirs)
@@ -374,7 +374,7 @@ func TestBuildRunArgsAddDir(t *testing.T) {
 	})
 	t.Run("no --add-dir for non-claude, still mounts", func(t *testing.T) {
 		args := buildRunArgs(eng, sandboxRun{
-			runOpts: runOpts{addDirs: dirs}, Agent: pi, Mode: m, Workdir: "/cwd",
+			addDirs: dirs, Agent: pi, Mode: m, Workdir: "/cwd",
 		})
 		if got := addDirFlags(args); len(got) != 0 {
 			t.Errorf("non-claude should not get --add-dir; got %v", got)

@@ -110,9 +110,9 @@ func TestStartKeepsSecretsOffDisk(t *testing.T) {
 		";logs=>Accepting SSL bumped HTTP Socket connections at conn13"+
 		";inspect --format=>10.89.0.7")
 	a, m := config.Agent{Name: "claude"}, config.Mode{Name: "sub"}
-	secret := Secret{Credential: config.Credential{
-		Hosts: []string{"api.anthropic.com"}, Header: "Authorization", Format: "Bearer %s",
-	}, Value: "sk-secret"}
+	secret := Secret{
+		Hosts: []string{"api.anthropic.com"}, Header: "Authorization", Format: "Bearer %s", Value: "sk-secret",
+	}
 	s, err := Start(t.Context(), podmanEngine(t), a, m, Policy{Secrets: []Secret{secret}})
 	if err != nil {
 		t.Fatal(err)

@@ -32,7 +32,7 @@ var size = regexp.MustCompile(`^[1-9][0-9]*[bkmg]$`)
 // LoadDefaults reads settings.toml over the built-in defaults. No file leaves
 // the built-in defaults.
 func LoadDefaults() (Defaults, error) {
-	d := Defaults{Limits: Limits{CPUs: 2, Memory: "4g", PIDs: 512, ShmSize: "512m", TmpSize: "512m"}}
+	d := Defaults{CPUs: 2, Memory: "4g", PIDs: 512, ShmSize: "512m", TmpSize: "512m"}
 	path := Path(SettingsFile)
 	data, err := os.ReadFile(path)
 	if errors.Is(err, fs.ErrNotExist) {

@@ -22,7 +22,7 @@ func writeSettings(t *testing.T, content string) {
 func TestLoadDefaultsWithoutFile(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 	got, err := LoadDefaults()
-	want := Defaults{Limits: Limits{CPUs: 2, Memory: "4g", PIDs: 512, ShmSize: "512m", TmpSize: "512m"}}
+	want := Defaults{CPUs: 2, Memory: "4g", PIDs: 512, ShmSize: "512m", TmpSize: "512m"}
 	if err != nil || got != want {
 		t.Errorf("LoadDefaults() without settings.toml = %+v, %v, want %+v", got, err, want)
 	}
@@ -32,7 +32,7 @@ func TestLoadDefaultsWithoutFile(t *testing.T) {
 func TestLoadDefaultsReadsTheFile(t *testing.T) {
 	writeSettings(t, "vm = true\ncpus = 4\nmemory = \"8g\"\ntmp_size = \"2g\"\n")
 	got, err := LoadDefaults()
-	want := Defaults{VM: true, Limits: Limits{CPUs: 4, Memory: "8g", PIDs: 512, ShmSize: "512m", TmpSize: "2g"}}
+	want := Defaults{VM: true, CPUs: 4, Memory: "8g", PIDs: 512, ShmSize: "512m", TmpSize: "2g"}
 	if err != nil || got != want {
 		t.Errorf("LoadDefaults() = %+v, %v, want %+v", got, err, want)
 	}
