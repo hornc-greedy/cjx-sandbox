@@ -20,6 +20,10 @@ The clone lives in a volume named `cjx-work-<agent>-<project>-<hash>`, so the
 agent's commits survive the session. The next `cjx run --clone` in the same
 project picks them up again.
 
+The agent finds the project at `/work/<project>-<hash>`, with and without
+`--clone`, as long as you start cjx at the top of the repository. Claude Code
+sorts its sessions by that path, so `/resume` lists the same ones either way.
+
 The agent commits with your `user.name` and `user.email`. Signing stays on your
 machine, so sign the commits when you take them over.
 
@@ -58,8 +62,9 @@ same project is turned away and asked for a branch of its own:
 cjx run --clone --branch retry
 ```
 
-It works in a worktree of its own on the branch `retry`, which starts at the
-branch you have checked out. Both sessions share one clone, and one
+It works in a worktree of its own below the clone, in `.worktrees/retry`, on the
+branch `retry`, which starts at the branch you have checked out. Git ignores
+`.worktrees` in the clone. Both sessions share one clone, and one
 `git fetch cjx-claude` brings back every branch.
 
 ## Manage the clones
