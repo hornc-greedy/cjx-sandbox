@@ -9,13 +9,16 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"maps"
 	"net"
 	"net/url"
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/hornc-greedy/cjx-sandbox/internal/config"
@@ -254,30 +257,68 @@ func (k sessionKey) remove(e *engine.Engine) bool {
 }
 
 // pruneDeadSessions removes the containers, networks and state directories of
-// sessions whose owner died. A lock cjx can take means the owner is gone.
+// sessions whose owner died.
 func pruneDeadSessions(e *engine.Engine) {
-	root := filepath.Join(config.CacheDir(), "firewall")
-	entries, err := os.ReadDir(root)
-	if errors.Is(err, fs.ErrNotExist) {
-		return
+	for _, key := range sessionKeys(e) {
+		if !key.ownerAlive() {
+			key.remove(e)
+		}
 	}
-	if err != nil {
-		return
-	}
+}
+
+// sessionKeys lists every session that left a state directory or an engine
+// object behind. A session whose directory is gone still counts, so its
+// containers and network do not stay forever.
+func sessionKeys(e *engine.Engine) []sessionKey {
+	seen := map[sessionKey]bool{}
+	// Without the directory only the engine objects tell of sessions.
+	entries, _ := os.ReadDir(filepath.Join(config.CacheDir(), "firewall"))
 	for _, ent := range entries {
-		if !ent.IsDir() {
-			continue
+		if ent.IsDir() {
+			seen[sessionKey(ent.Name())] = true
 		}
-		key := sessionKey(ent.Name())
-		l := flock.New(filepath.Join(key.dir(), "owner.lock"))
-		locked, lockErr := l.TryLock()
-		if lockErr != nil || !locked {
-			_ = l.Close()
-			continue
-		}
-		_ = l.Close()
-		key.remove(e)
 	}
+	for _, o := range []struct {
+		kind   engine.Object
+		prefix string
+	}{
+		{engine.Container, AgentContainerPrefix},
+		{engine.Container, SquidContainerPrefix},
+		{engine.Network, NetworkPrefix},
+	} {
+		for _, name := range e.Names(o.kind, o.prefix) {
+			seen[sessionKey(strings.TrimPrefix(name, o.prefix))] = true
+		}
+	}
+	return slices.Collect(maps.Keys(seen))
+}
+
+// ownerAlive reports whether the cjx process that started the session still
+// runs. A lock cjx can take means the owner is gone. Without a state directory
+// there is no lock, so the process id in the key decides. A reused id keeps
+// the session until that process ends too.
+func (k sessionKey) ownerAlive() bool {
+	if _, err := os.Stat(k.dir()); errors.Is(err, fs.ErrNotExist) {
+		return k.pidRunning()
+	}
+	l := flock.New(filepath.Join(k.dir(), "owner.lock"))
+	defer func() { _ = l.Close() }()
+	locked, err := l.TryLock()
+	return err != nil || !locked
+}
+
+// pidRunning reports whether a process with the id at the end of the key
+// exists. Signal 0 checks that without sending anything. EPERM means the
+// process exists under another user. A key without an id counts as running,
+// since nothing proves its owner dead.
+func (k sessionKey) pidRunning() bool {
+	i := strings.LastIndexByte(string(k), '-')
+	pid, err := strconv.Atoi(string(k)[i+1:])
+	if err != nil {
+		return true
+	}
+	err = syscall.Kill(pid, 0)
+	return err == nil || errors.Is(err, syscall.EPERM)
 }
 
 // writeSessionAllowlist writes the deduplicated Squid dstdomain list.

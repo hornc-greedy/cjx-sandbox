@@ -3,6 +3,7 @@ package firewall
 import (
 	"io/fs"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -276,6 +277,34 @@ func TestPruneDeletesTheDirectoryWhenAllIsGone(t *testing.T) {
 	pruneDeadSessions(podmanEngine(t))
 	if _, err := os.Stat(dir); err == nil {
 		t.Error("the directory of a removed session was left behind")
+	}
+}
+
+// A network whose state directory is already gone still belongs to a dead
+// session once no process has the id in its name.
+func TestPruneRemovesANetworkWithoutADirectory(t *testing.T) {
+	t.Setenv("XDG_CACHE_HOME", t.TempDir())
+	exited := exec.Command("true")
+	if err := exited.Run(); err != nil {
+		t.Fatal(err)
+	}
+	network := "cjx-net-claude-subscription-" + strconv.Itoa(exited.Process.Pid)
+	c := enginetest.Fake(t, "network ls=>"+network+";container exists=>;network exists=>ok")
+	pruneDeadSessions(podmanEngine(t))
+	if !c.Got("network rm " + network) {
+		t.Errorf("the network of a dead session stayed: %v", c.All())
+	}
+}
+
+// Without a state directory a running process with the id in the name keeps the
+// session, since its owner may keep state elsewhere.
+func TestPruneKeepsANetworkOfARunningProcess(t *testing.T) {
+	t.Setenv("XDG_CACHE_HOME", t.TempDir())
+	network := "cjx-net-claude-subscription-" + strconv.Itoa(os.Getpid())
+	c := enginetest.Fake(t, "network ls=>"+network)
+	pruneDeadSessions(podmanEngine(t))
+	if c.Got("network rm") {
+		t.Errorf("a session whose process runs was removed: %v", c.All())
 	}
 }
 
