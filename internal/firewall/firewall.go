@@ -219,10 +219,11 @@ func (s *Session) writeConfig(conf string) error {
 }
 
 // Stop tears the session down without the run context, so a cancelled run
-// still cleans up. It is best-effort and never masks the run's own error.
+// still cleans up. It is best-effort and never masks the run's own error. The
+// lock goes last, so no prune takes the session for dead while it stops.
 func (s *Session) Stop() {
-	_ = s.lock.Close()
 	s.key.remove(s.eng)
+	_ = s.lock.Close()
 }
 
 // remove deletes the agent container, the Squid container and the network in
