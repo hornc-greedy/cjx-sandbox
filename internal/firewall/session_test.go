@@ -250,6 +250,35 @@ func TestPruneRemovesTheContainersBeforeTheNetwork(t *testing.T) {
 	}
 }
 
+// A network the engine kept keeps the state directory too, so the next prune
+// finds the session again and retries.
+func TestPruneKeepsTheDirectoryOfAFailedRemoval(t *testing.T) {
+	t.Setenv("XDG_CACHE_HOME", t.TempDir())
+	enginetest.Fake(t, "container exists=>;network exists=>ok;network rm=>")
+	dir := sessionKey("claude-subscription-43").dir()
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	pruneDeadSessions(podmanEngine(t))
+	if _, err := os.Stat(dir); err != nil {
+		t.Errorf("the session directory went away while its network stayed: %v", err)
+	}
+}
+
+// Once every object of a dead session is gone, its state directory goes too.
+func TestPruneDeletesTheDirectoryWhenAllIsGone(t *testing.T) {
+	t.Setenv("XDG_CACHE_HOME", t.TempDir())
+	enginetest.Fake(t, "container exists=>;network exists=>")
+	dir := sessionKey("claude-subscription-43").dir()
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	pruneDeadSessions(podmanEngine(t))
+	if _, err := os.Stat(dir); err == nil {
+		t.Error("the directory of a removed session was left behind")
+	}
+}
+
 func podmanEngine(t *testing.T) *engine.Engine {
 	t.Helper()
 	e := engine.New()

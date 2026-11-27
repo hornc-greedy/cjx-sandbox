@@ -228,7 +228,10 @@ func (s *Session) Stop() {
 // remove deletes the agent container, the Squid container and the network in
 // that order, since the engine refuses to remove a network a container still
 // uses.
-func (k sessionKey) remove(e *engine.Engine) {
+//
+// The state directory goes only when all three are gone, so the next prune
+// retries a removal that failed. It reports whether the session is gone.
+func (k sessionKey) remove(e *engine.Engine) bool {
 	objects := []struct {
 		kind engine.Object
 		name string
@@ -240,7 +243,13 @@ func (k sessionKey) remove(e *engine.Engine) {
 	for _, o := range objects {
 		e.Remove(o.kind, o.name)
 	}
+	for _, o := range objects {
+		if e.Exists(o.kind, o.name) {
+			return false
+		}
+	}
 	_ = os.RemoveAll(k.dir())
+	return true
 }
 
 // pruneDeadSessions removes the containers, networks and state directories of
