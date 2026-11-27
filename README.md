@@ -17,7 +17,7 @@ $ cjx
 ┃   clone      List or remove the clones that run --clone works in
 ┃   config     View and edit the files under ~/.config/cjx
 ┃   update     Pull base images and rebuild the sandbox images
-┃   prune      Remove images and offer to remove volumes that no agent or project needs any more
+┃   prune      Remove dead sessions and images, offer to remove volumes no agent or project needs
 ┃   export     Write an agent's home volume to an archive
 ┃   import     Restore an agent's home volume from an archive
 ┃   uninstall  Remove the sandbox images, sessions, and (optionally) your saved agent data
@@ -162,7 +162,7 @@ Redirected or in CI, `cjx` prints the command list instead.
 | `cjx update` | To pull newer base/firewall images and `--no-cache` rebuild your tools, the MCP layer when an agent you have built uses it, and every agent you have built. |
 | `cjx clone ls` | List the clones of `--clone` with their project, status and the branches not fetched yet. |
 | `cjx clone rm [name...]` | Remove clones and their remotes, asking first when work is not fetched yet. |
-| `cjx prune` | Remove per-agent images no agent maps to any more, then offer to remove home volumes nothing maps to either and clones whose project is gone. |
+| `cjx prune` | Remove the containers, network and state of sessions whose cjx process is gone, remove per-agent images no agent maps to any more, then offer to remove home volumes nothing maps to either and clones whose project is gone. |
 | `cjx status` | Show whether base/tools/MCP/firewall/per-agent images exist, list home-volumes and running sessions. |
 | `cjx config` | Interactive menu for the allowlist, MCP servers and stored credentials, plus a view of the configuration cjx would load. |
 | `cjx export [volume]` | Write one agent home volume to a `.tar.gz` archive; with no argument it asks which volume. |

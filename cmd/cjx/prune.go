@@ -8,6 +8,7 @@ import (
 
 	"github.com/hornc-greedy/cjx-sandbox/internal/config"
 	"github.com/hornc-greedy/cjx-sandbox/internal/engine"
+	"github.com/hornc-greedy/cjx-sandbox/internal/firewall"
 	"github.com/hornc-greedy/cjx-sandbox/internal/image"
 	"github.com/hornc-greedy/cjx-sandbox/internal/ui"
 
@@ -17,11 +18,22 @@ import (
 func pruneCmd() *cobra.Command {
 	return &cobra.Command{
 		Use:   "prune",
-		Short: "Remove images and offer to remove volumes that no agent or project needs any more",
+		Short: "Remove dead sessions and images, offer to remove volumes no agent or project needs",
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			e, err := openEngine(cmd)
 			if err != nil {
 				return err
+			}
+			// A dead session's container may still mount a volume or clone below.
+			pruned, kept := firewall.PruneDeadSessions(e)
+			for _, s := range pruned {
+				fmt.Printf("Removed dead session %s\n", s)
+			}
+			for _, s := range kept {
+				fmt.Printf("Could not fully remove dead session %s\n", s)
+			}
+			if len(pruned)+len(kept) == 0 {
+				fmt.Println("No dead sessions.")
 			}
 			agents, err := config.LoadAgents()
 			if err != nil {

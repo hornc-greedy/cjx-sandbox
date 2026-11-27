@@ -131,7 +131,7 @@ func TestPruneDeadSessionsReclaimsAStaleSession(t *testing.T) {
 	if err := os.MkdirAll(stale, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	pruneDeadSessions(engine.New())
+	PruneDeadSessions(engine.New())
 	if _, err := os.Stat(stale); err == nil {
 		t.Error("a stale session was left behind")
 	}

@@ -233,7 +233,7 @@ func TestPruneRemovesTheContainersBeforeTheNetwork(t *testing.T) {
 	if err := os.MkdirAll(sessionKey("claude-subscription-43").dir(), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	pruneDeadSessions(podmanEngine(t))
+	PruneDeadSessions(podmanEngine(t))
 
 	var removals []string
 	for _, call := range c.All() {
@@ -260,9 +260,12 @@ func TestPruneKeepsTheDirectoryOfAFailedRemoval(t *testing.T) {
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	pruneDeadSessions(podmanEngine(t))
+	removed, kept := PruneDeadSessions(podmanEngine(t))
 	if _, err := os.Stat(dir); err != nil {
 		t.Errorf("the session directory went away while its network stayed: %v", err)
+	}
+	if len(removed) != 0 || !slices.Equal(kept, []string{"claude-subscription-43"}) {
+		t.Errorf("removed = %q, kept = %q, want the session kept", removed, kept)
 	}
 }
 
@@ -274,7 +277,7 @@ func TestPruneDeletesTheDirectoryWhenAllIsGone(t *testing.T) {
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	pruneDeadSessions(podmanEngine(t))
+	PruneDeadSessions(podmanEngine(t))
 	if _, err := os.Stat(dir); err == nil {
 		t.Error("the directory of a removed session was left behind")
 	}
@@ -290,7 +293,7 @@ func TestPruneRemovesANetworkWithoutADirectory(t *testing.T) {
 	}
 	network := "cjx-net-claude-subscription-" + strconv.Itoa(exited.Process.Pid)
 	c := enginetest.Fake(t, "network ls=>"+network+";container exists=>;network exists=>ok")
-	pruneDeadSessions(podmanEngine(t))
+	PruneDeadSessions(podmanEngine(t))
 	if !c.Got("network rm " + network) {
 		t.Errorf("the network of a dead session stayed: %v", c.All())
 	}
@@ -302,7 +305,7 @@ func TestPruneKeepsANetworkOfARunningProcess(t *testing.T) {
 	t.Setenv("XDG_CACHE_HOME", t.TempDir())
 	network := "cjx-net-claude-subscription-" + strconv.Itoa(os.Getpid())
 	c := enginetest.Fake(t, "network ls=>"+network)
-	pruneDeadSessions(podmanEngine(t))
+	PruneDeadSessions(podmanEngine(t))
 	if c.Got("network rm") {
 		t.Errorf("a session whose process runs was removed: %v", c.All())
 	}

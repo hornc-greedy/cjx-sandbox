@@ -84,7 +84,7 @@ func start(
 	viaMachine bool,
 ) (*Session, error) {
 	key := newSessionKey(a, m, os.Getpid())
-	pruneDeadSessions(e)
+	PruneDeadSessions(e)
 
 	s := &Session{
 		eng:       e,
@@ -256,14 +256,20 @@ func (k sessionKey) remove(e *engine.Engine) bool {
 	return true
 }
 
-// pruneDeadSessions removes the containers, networks and state directories of
-// sessions whose owner died.
-func pruneDeadSessions(e *engine.Engine) {
+// PruneDeadSessions removes the containers, networks and state directories of
+// sessions whose owner died. It returns the dead sessions it removed and those
+// that kept a container or network.
+func PruneDeadSessions(e *engine.Engine) (removed, kept []string) {
 	for _, key := range sessionKeys(e) {
-		if !key.ownerAlive() {
-			key.remove(e)
+		switch {
+		case key.ownerAlive():
+		case key.remove(e):
+			removed = append(removed, string(key))
+		default:
+			kept = append(kept, string(key))
 		}
 	}
+	return removed, kept
 }
 
 // sessionKeys lists every session that left a state directory or an engine

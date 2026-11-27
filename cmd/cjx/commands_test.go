@@ -4,9 +4,11 @@ import (
 	"compress/gzip"
 	"io"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -283,6 +285,25 @@ func TestPruneRemovesOnlyOrphans(t *testing.T) {
 	}
 	if c.Got("image rm localhost/cjx-agent-claude:latest") {
 		t.Errorf("an agent that is still configured was removed: %v", c.All())
+	}
+}
+
+// prune removes the network a dead session left behind.
+func TestPruneRemovesADeadSession(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	t.Setenv("XDG_CACHE_HOME", t.TempDir())
+	exited := exec.Command("true")
+	if err := exited.Run(); err != nil {
+		t.Fatal(err)
+	}
+	network := "cjx-net-claude-subscription-" + strconv.Itoa(exited.Process.Pid)
+	c := enginetest.Fake(t, "network ls=>"+network+";network exists=>ok"+
+		";volume ls --filter label=cjx.project --format json=>[]")
+	if err := execute(t, "prune"); err != nil {
+		t.Fatal(err)
+	}
+	if !c.Got("network rm " + network) {
+		t.Errorf("the network of a dead session stayed: %v", c.All())
 	}
 }
 
