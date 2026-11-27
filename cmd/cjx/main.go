@@ -59,7 +59,9 @@ func newRoot() *cobra.Command {
 
 // run is separate from main so its deferred calls run before os.Exit.
 func run() error {
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	// A closed terminal sends SIGHUP, which would otherwise end cjx before it
+	// removes the session.
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
 	defer stop()
 
 	// Only a terminal gets the menu. Scripts and CI get the cobra help.
