@@ -224,6 +224,32 @@ func TestStartOnLoopbackViaMachine(t *testing.T) {
 	}
 }
 
+// The engine refuses to remove a network a container still uses, so a dead
+// session goes agent container first and network last.
+func TestPruneRemovesTheContainersBeforeTheNetwork(t *testing.T) {
+	t.Setenv("XDG_CACHE_HOME", t.TempDir())
+	c := enginetest.Fake(t, "container exists=>ok;network exists=>ok")
+	if err := os.MkdirAll(sessionKey("claude-subscription-43").dir(), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	pruneDeadSessions(podmanEngine(t))
+
+	var removals []string
+	for _, call := range c.All() {
+		if strings.Contains(call, " rm ") {
+			removals = append(removals, call)
+		}
+	}
+	want := []string{
+		"container rm -f -t 1 cjx-session-claude-subscription-43",
+		"container rm -f -t 1 cjx-firewall-claude-subscription-43",
+		"network rm cjx-net-claude-subscription-43",
+	}
+	if !slices.Equal(removals, want) {
+		t.Errorf("removals = %q, want %q", removals, want)
+	}
+}
+
 func podmanEngine(t *testing.T) *engine.Engine {
 	t.Helper()
 	e := engine.New()

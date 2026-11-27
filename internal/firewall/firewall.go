@@ -29,6 +29,7 @@ import (
 // directory and the lock that marks the owning cjx process as alive.
 type Session struct {
 	eng          *engine.Engine
+	key          sessionKey
 	container    string
 	network      string // the session network, empty when Squid listens on loopback
 	agentNetwork []string
@@ -84,6 +85,7 @@ func start(
 
 	s := &Session{
 		eng:       e,
+		key:       key,
 		container: key.container(),
 		dir:       key.dir(),
 	}
@@ -220,11 +222,25 @@ func (s *Session) writeConfig(conf string) error {
 // still cleans up. It is best-effort and never masks the run's own error.
 func (s *Session) Stop() {
 	_ = s.lock.Close()
-	s.eng.Remove(engine.Container, s.container)
-	if s.network != "" {
-		s.eng.Remove(engine.Network, s.network)
+	s.key.remove(s.eng)
+}
+
+// remove deletes the agent container, the Squid container and the network in
+// that order, since the engine refuses to remove a network a container still
+// uses.
+func (k sessionKey) remove(e *engine.Engine) {
+	objects := []struct {
+		kind engine.Object
+		name string
+	}{
+		{engine.Container, k.agentContainer()},
+		{engine.Container, k.container()},
+		{engine.Network, k.network()},
 	}
-	_ = os.RemoveAll(s.dir)
+	for _, o := range objects {
+		e.Remove(o.kind, o.name)
+	}
+	_ = os.RemoveAll(k.dir())
 }
 
 // pruneDeadSessions removes the containers, networks and state directories of
@@ -250,9 +266,7 @@ func pruneDeadSessions(e *engine.Engine) {
 			continue
 		}
 		_ = l.Close()
-		e.Remove(engine.Container, key.container())
-		e.Remove(engine.Network, key.network())
-		_ = os.RemoveAll(key.dir())
+		key.remove(e)
 	}
 }
 
